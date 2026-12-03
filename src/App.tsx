@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Essay, Mode, SessionRecord, SessionResult, Source } from './types';
 import { loadHistory, recordCloze, recordCompletion, saveHistory } from './lib/storage';
+import { deleteRecord, fetchRemoteHistory, mergeHistory, pushRecord } from './lib/cloud';
 import NewSession from './components/NewSession';
 import PracticeStudio from './components/PracticeStudio';
 import History from './components/History';
@@ -19,9 +20,41 @@ export default function App() {
   const [history, setHistory] = useState<SessionRecord[]>(() => loadHistory());
   const [active, setActive] = useState<Active | null>(null);
 
+  // id -> JSON last known to be in the cloud (null until the first pull finishes, so we never push early).
+  const synced = useRef<Map<string, string> | null>(null);
+
   useEffect(() => {
     saveHistory(history);
+    const known = synced.current;
+    if (!known) return;
+    const ids = new Set(history.map((r) => r.id));
+    for (const r of history) {
+      const json = JSON.stringify(r);
+      if (known.get(r.id) !== json) {
+        known.set(r.id, json);
+        void pushRecord(r);
+      }
+    }
+    for (const id of [...known.keys()]) {
+      if (!ids.has(id)) {
+        known.delete(id);
+        void deleteRecord(id);
+      }
+    }
   }, [history]);
+
+  // Pull cloud history once on load and merge it with what this browser already has.
+  useEffect(() => {
+    let cancelled = false;
+    void fetchRemoteHistory().then((remote) => {
+      if (cancelled || !remote) return; // no cloud (local dev / offline): stay on localStorage
+      synced.current = new Map(remote.map((r) => [r.id, JSON.stringify(r)]));
+      setHistory((local) => mergeHistory(local, remote));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const start = useCallback((essay: Essay, source: Source, mode: Mode = 'shadow') => {
     setActive({ essay, source, mode, key: Date.now() });
