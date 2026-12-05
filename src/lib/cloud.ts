@@ -51,17 +51,20 @@ export async function fetchRemoteHistory(): Promise<SessionRecord[] | null> {
   return out;
 }
 
-export const pushRecord = (r: SessionRecord) =>
-  call(`/api/history/${encodeURIComponent(r.id)}`, { method: 'PUT', body: JSON.stringify({ record: r }) });
+export const pushRecord = async (r: SessionRecord): Promise<boolean> =>
+  (await call(`/api/history/${encodeURIComponent(r.id)}`, { method: 'PUT', body: JSON.stringify({ record: r }) })) !== null;
 
-export const deleteRecord = (id: string) => call(`/api/history/${encodeURIComponent(id)}`, { method: 'DELETE' });
+export const deleteRecord = async (id: string): Promise<boolean> =>
+  (await call(`/api/history/${encodeURIComponent(id)}`, { method: 'DELETE' })) !== null;
 
-/** Union by id; the record with the newer `date` wins. */
+const stamp = (r: SessionRecord) => r.updatedAt ?? r.date;
+
+/** Union by id; the record changed most recently wins. */
 export function mergeHistory(local: SessionRecord[], remote: SessionRecord[]): SessionRecord[] {
   const map = new Map<string, SessionRecord>();
   for (const r of [...remote, ...local]) {
     const cur = map.get(r.id);
-    if (!cur || r.date > cur.date) map.set(r.id, r);
+    if (!cur || stamp(r) > stamp(cur)) map.set(r.id, r);
   }
   return [...map.values()].sort((a, b) => (a.date < b.date ? 1 : -1));
 }

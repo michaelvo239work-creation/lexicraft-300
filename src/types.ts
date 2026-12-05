@@ -50,6 +50,8 @@ export interface SessionRecord {
   durationSec: number;
   peeks: number;
   cloze?: { score: number; total: number };
+  /** Last modification (any change, including a cloze score); used to merge devices. Falls back to `date`. */
+  updatedAt?: string;
 }
 
 export const CATEGORY_META: Record<Category, { label: string; blurb: string }> = {

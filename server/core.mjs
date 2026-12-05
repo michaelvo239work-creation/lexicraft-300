@@ -8,6 +8,7 @@
  *   GET    /api/history        -> { records }            practice history (needs D1 + x-sync-key)
  *   PUT    /api/history/:id    { record }                upsert one record
  *   DELETE /api/history/:id                              delete one record
+ *   GET    /api/vocabulary     -> { vocabulary }         every tagged phrase (filled from saved essays)
  *
  * The Gemini key stays on the server (env GEMINI_API_KEY) and is never sent to the browser.
  * History lives in Cloudflare D1 (binding `DB`), scoped by a SHA-256 of the browser's sync key.
@@ -45,31 +46,131 @@ function json(status, body) {
 /* URL -> clean text                                                   */
 /* ------------------------------------------------------------------ */
 
-async function extractFromUrl(rawUrl) {
+const BROWSER_UA =
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
+const MAX_HTML_CHARS = 2_000_000;
+
+const NAMED_ENTITIES = {
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '-', mdash: '-', hellip: '...',
+  lsquo: "'", rsquo: "'", ldquo: '"', rdquo: '"', copy: '(c)', reg: '(r)', trade: '(tm)', laquo: '"', raquo: '"',
+};
+
+function decodeEntities(s) {
+  return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => {
+    if (e[0] === '#') {
+      const code = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      try {
+        return Number.isFinite(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : ' ';
+      } catch {
+        return ' ';
+      }
+    }
+    return NAMED_ENTITIES[e.toLowerCase()] ?? ' ';
+  });
+}
+
+/** Dependency-free HTML -> readable text (works in Node and in Workers). */
+export function htmlToText(html) {
+  let h = html.replace(/<!--[\s\S]*?-->/g, ' ');
+  const title = decodeEntities((h.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? '').replace(/\s+/g, ' ').trim());
+  h = h.replace(/<(script|style|noscript|svg|template|iframe|form|nav|footer|aside|header|button|select)\b[\s\S]*?<\/\1>/gi, ' ');
+
+  // Prefer the main article body when the page marks one up and it holds real text.
+  const grab = (tag) => {
+    let best = '';
+    for (const m of h.matchAll(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'gi'))) if (m[1].length > best.length) best = m[1];
+    return best;
+  };
+  const textLen = (x) => x.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').length;
+  let body = h.match(/<body\b[^>]*>([\s\S]*)/i)?.[1] ?? h;
+  for (const tag of ['article', 'main']) {
+    const c = grab(tag);
+    if (textLen(c) > 800) {
+      body = c;
+      break;
+    }
+  }
+
+  const text = decodeEntities(
+    body
+      .replace(/<\/?(p|div|br|li|ul|ol|h[1-6]|blockquote|section|tr|table|figure|figcaption|pre|dd|dt)\b[^>]*>/gi, '\n')
+      .replace(/<[^>]+>/g, ' '),
+  );
+  const lines = text
+    .split('\n')
+    .map((l) => l.replace(/[ \t\r\f\v ]+/g, ' ').trim())
+    .filter((l) => l.split(' ').length >= 6); // drops menus, buttons, share links, tags
+  return (title ? title + '\n\n' : '') + lines.join('\n\n');
+}
+
+function assertPublicHttpUrl(raw) {
   let parsed;
   try {
-    parsed = new URL(String(rawUrl).trim());
+    parsed = new URL(String(raw).trim());
   } catch {
     throw new HttpError(400, 'That does not look like a valid URL.');
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new HttpError(400, 'Only http:// and https:// URLs are supported.');
   }
-
-  let res;
-  try {
-    res = await fetch(JINA_BASE + parsed.href, {
-      headers: { Accept: 'text/plain', 'X-Return-Format': 'text' },
-      signal: AbortSignal.timeout(30_000),
-    });
-  } catch (e) {
-    throw new HttpError(502, `Could not fetch the article (${e?.name === 'TimeoutError' ? 'timed out' : 'network error'}).`);
+  const host = parsed.hostname.toLowerCase();
+  if (
+    host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal') ||
+    host === '[::1]' || /^(127|10|0)\./.test(host) || /^192\.168\./.test(host) || /^169\.254\./.test(host) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+  ) {
+    throw new HttpError(400, 'Only public web pages can be fetched.');
   }
-  if (!res.ok) throw new HttpError(502, `The article reader returned HTTP ${res.status}. Try pasting the text instead.`);
+  return parsed;
+}
 
-  const text = (await res.text()).replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim();
+async function fetchDirect(parsed) {
+  const res = await fetch(parsed.href, {
+    headers: {
+      'user-agent': BROWSER_UA,
+      accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5',
+      'accept-language': 'en-US,en;q=0.9',
+    },
+    redirect: 'follow',
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!res.ok) throw new HttpError(502, `The site returned HTTP ${res.status}.`);
+  const type = res.headers.get('content-type') || '';
+  if (type && !/html|text\/plain|xml/i.test(type)) throw new HttpError(422, 'That link is not a web page or text document.');
+  const raw = (await res.text()).slice(0, MAX_HTML_CHARS);
+  return /html|xml/i.test(type) || /<html|<body|<p[ >]/i.test(raw.slice(0, 5000)) ? htmlToText(raw) : raw;
+}
+
+async function fetchViaJina(parsed, env) {
+  const headers = { Accept: 'text/plain', 'X-Return-Format': 'text' };
+  if (env.JINA_API_KEY) headers.Authorization = `Bearer ${env.JINA_API_KEY}`;
+  const res = await fetch(JINA_BASE + parsed.href, { headers, signal: AbortSignal.timeout(30_000) });
+  if (!res.ok) throw new HttpError(502, `The reader service returned HTTP ${res.status}.`);
+  return res.text();
+}
+
+async function extractFromUrl(rawUrl, env = {}) {
+  const parsed = assertPublicHttpUrl(rawUrl);
+  const clean = (t) => t.replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim();
+
+  // 1) Fetch the page ourselves. 2) If the site blocks that or yields too little text, try r.jina.ai.
+  let text = '';
+  let directError = null;
+  try {
+    text = clean(await fetchDirect(parsed));
+  } catch (e) {
+    directError = e;
+  }
+  if (text.length >= 200) return text.slice(0, MAX_SOURCE_CHARS);
+
+  try {
+    text = clean(await fetchViaJina(parsed, env));
+  } catch (e) {
+    const why = directError?.message || e.message;
+    throw new HttpError(502, `Could not read that page (${why}). Many sites block automated readers: paste the article text instead.`);
+  }
   if (text.length < 200) {
-    throw new HttpError(422, 'Could not extract enough readable text from that page. Try pasting the text instead.');
+    throw new HttpError(422, 'Could not extract enough readable text from that page (it may need JavaScript or a login). Paste the text instead.');
   }
   return text.slice(0, MAX_SOURCE_CHARS);
 }
@@ -250,9 +351,15 @@ const readyDbs = new WeakSet();
 async function ensureSchema(db) {
   if (readyDbs.has(db)) return;
   await db.batch([
+    // one row per saved essay (the full record: essay, source, scores, cloze result)
     db.prepare(
       'CREATE TABLE IF NOT EXISTS sessions (user_id TEXT NOT NULL, id TEXT NOT NULL, updated_at TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (user_id, id))',
     ),
+    // one row per tagged phrase, kept in sync with the essay it came from
+    db.prepare(
+      'CREATE TABLE IF NOT EXISTS vocabulary (user_id TEXT NOT NULL, essay_id TEXT NOT NULL, phrase_key TEXT NOT NULL, phrase TEXT NOT NULL, category TEXT NOT NULL, meaning TEXT NOT NULL, usage_tip TEXT NOT NULL, essay_title TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (user_id, essay_id, phrase_key))',
+    ),
+    db.prepare('CREATE INDEX IF NOT EXISTS vocabulary_user_phrase ON vocabulary (user_id, phrase_key)'),
   ]);
   readyDbs.add(db);
 }
@@ -287,6 +394,16 @@ async function handleHistory(request, path, env) {
     return json(200, { records });
   }
 
+  if (path === '/api/vocabulary' && request.method === 'GET') {
+    const { results } = await db
+      .prepare(
+        'SELECT phrase, category, meaning, usage_tip, essay_id, essay_title, created_at FROM vocabulary WHERE user_id = ?1 ORDER BY phrase_key LIMIT 5000',
+      )
+      .bind(userId)
+      .all();
+    return json(200, { vocabulary: results ?? [] });
+  }
+
   const id = decodeURIComponent(path.slice('/api/history/'.length));
   if (!ID_RE.test(id)) throw new HttpError(400, 'Invalid record id.');
 
@@ -296,18 +413,39 @@ async function handleHistory(request, path, env) {
     const data = JSON.stringify(record);
     if (data.length > MAX_RECORD_BYTES) throw new HttpError(413, 'Record too large.');
     const updatedAt = typeof record.date === 'string' ? record.date : new Date().toISOString();
-    await db
-      .prepare(
-        'INSERT INTO sessions (user_id, id, updated_at, data) VALUES (?1, ?2, ?3, ?4) ' +
-          'ON CONFLICT (user_id, id) DO UPDATE SET updated_at = excluded.updated_at, data = excluded.data',
-      )
-      .bind(userId, id, updatedAt, data)
-      .run();
-    return json(200, { ok: true });
+    const stmts = [
+      db
+        .prepare(
+          'INSERT INTO sessions (user_id, id, updated_at, data) VALUES (?1, ?2, ?3, ?4) ' +
+            'ON CONFLICT (user_id, id) DO UPDATE SET updated_at = excluded.updated_at, data = excluded.data',
+        )
+        .bind(userId, id, updatedAt, data),
+      db.prepare('DELETE FROM vocabulary WHERE user_id = ?1 AND essay_id = ?2').bind(userId, id),
+    ];
+    const title = String(record.essay?.title ?? '').slice(0, 200);
+    const seen = new Set();
+    for (const para of Array.isArray(record.essay?.paragraphs) ? record.essay.paragraphs : []) {
+      for (const h of Array.isArray(para?.highlights) ? para.highlights : []) {
+        const phrase = String(h?.phrase ?? '').trim().slice(0, 120);
+        const key = phrase.toLowerCase();
+        if (!phrase || seen.has(key) || seen.size >= 60) continue;
+        seen.add(key);
+        stmts.push(
+          db
+            .prepare('INSERT INTO vocabulary (user_id, essay_id, phrase_key, phrase, category, meaning, usage_tip, essay_title, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)')
+            .bind(userId, id, key, phrase, String(h.category ?? '').slice(0, 30), String(h.meaning ?? '').slice(0, 300), String(h.usage_tip ?? '').slice(0, 400), title, updatedAt),
+        );
+      }
+    }
+    await db.batch(stmts); // atomic: essay row + its vocabulary rows
+    return json(200, { ok: true, vocabulary: seen.size });
   }
 
   if (request.method === 'DELETE') {
-    await db.prepare('DELETE FROM sessions WHERE user_id = ?1 AND id = ?2').bind(userId, id).run();
+    await db.batch([
+      db.prepare('DELETE FROM sessions WHERE user_id = ?1 AND id = ?2').bind(userId, id),
+      db.prepare('DELETE FROM vocabulary WHERE user_id = ?1 AND essay_id = ?2').bind(userId, id),
+    ]);
     return json(200, { ok: true });
   }
 
@@ -332,7 +470,7 @@ export async function handleApi(request, env = {}) {
 
     if (request.method === 'POST' && path === '/api/extract') {
       const { url } = await readJson(request);
-      return json(200, { text: await extractFromUrl(url) });
+      return json(200, { text: await extractFromUrl(url, env) });
     }
 
     if (request.method === 'POST' && path === '/api/generate') {
@@ -345,7 +483,7 @@ export async function handleApi(request, env = {}) {
       return json(200, { essay: await generateEssay({ apiKey, model, text: source }) });
     }
 
-    if (path === '/api/history' || path.startsWith('/api/history/')) return await handleHistory(request, path, env);
+    if (path === '/api/history' || path.startsWith('/api/history/') || path === '/api/vocabulary') return await handleHistory(request, path, env);
 
     throw new HttpError(404, 'Not found.');
   } catch (e) {

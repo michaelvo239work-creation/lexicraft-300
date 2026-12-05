@@ -74,6 +74,11 @@ a { color: var(--sky-fg); }
   font-size: 13px; color: var(--ink-2); border: 1px solid var(--line-2); border-radius: 999px; padding: 4px 12px; background: #fff; white-space: nowrap;
 }
 .stat-badge strong { font-size: 14px; }
+.topbar-right { display: flex; align-items: center; gap: 8px; }
+.cloud-badge { font-size: 12px; border-radius: 999px; padding: 4px 10px; border: 1px solid var(--line-2); background: #fff; color: var(--muted); white-space: nowrap; }
+.cloud-badge.synced { color: var(--emerald-fg); background: var(--emerald-bg); border-color: var(--emerald-bd); }
+.cloud-badge.syncing { color: var(--sky-fg); background: var(--sky-bg); border-color: var(--sky-bd); }
+.cloud-badge.error { color: var(--bad-fg); background: var(--bad-bg); border-color: var(--bad-fg); }
 .main { flex: 1; padding: 24px; }
 
 .center { display: grid; place-items: start center; padding-top: 4vh; }

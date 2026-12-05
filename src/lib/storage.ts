@@ -3,8 +3,7 @@ import { normalizeEssay } from './essay';
 
 /**
  * History persistence. Everything lives in localStorage so nothing is ever lost offline.
- * (The original brief mentions an optional cloud DB; this app is local-first and keeps the
- * storage behind these few functions so a cloud backend could be added later.)
+ * `src/lib/cloud.ts` mirrors it to Cloudflare D1 when the API has a database.
  */
 const KEY = 'lexicraft300.history.v1';
 
@@ -74,11 +73,43 @@ export function recordCompletion(
     durationSec: result.durationSec,
     peeks: result.peeks,
     cloze: prev?.cloze,
+    updatedAt: now,
   };
   return [rec, ...list.filter((r) => r.id !== id)];
 }
 
-export function recordCloze(list: SessionRecord[], essay: Essay, score: number, total: number): SessionRecord[] {
+/** Save a freshly generated essay straight away (0 attempts), so nothing is lost before the first practice run. */
+export function recordGenerated(list: SessionRecord[], essay: Essay, source: Source): SessionRecord[] {
   const id = essayId(essay);
-  return list.map((r) => (r.id === id ? { ...r, cloze: { score, total } } : r));
+  if (list.some((r) => r.id === id)) return list;
+  const now = new Date().toISOString();
+  const rec: SessionRecord = {
+    id,
+    date: now,
+    updatedAt: now,
+    essay,
+    source,
+    wpm: 0,
+    accuracy: 0,
+    bestWpm: 0,
+    bestAccuracy: 0,
+    attempts: 0,
+    mode: 'shadow',
+    durationSec: 0,
+    peeks: 0,
+  };
+  return [rec, ...list];
+}
+
+export function recordCloze(
+  list: SessionRecord[],
+  essay: Essay,
+  source: Source,
+  score: number,
+  total: number,
+): SessionRecord[] {
+  const id = essayId(essay);
+  const base = list.some((r) => r.id === id) ? list : recordGenerated(list, essay, source);
+  const now = new Date().toISOString();
+  return base.map((r) => (r.id === id ? { ...r, cloze: { score, total }, updatedAt: now } : r));
 }

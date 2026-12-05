@@ -22,7 +22,7 @@ async function post<T>(path: string, body: unknown): Promise<T> {
   return data as T;
 }
 
-export async function getApiStatus(): Promise<{ ai: boolean; model: string } | null> {
+export async function getApiStatus(): Promise<{ ai: boolean; model: string; cloud?: boolean } | null> {
   try {
     const res = await fetch('/api/health');
     if (!res.ok) return null;

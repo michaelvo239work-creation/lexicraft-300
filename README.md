@@ -44,7 +44,7 @@ Cloudflare D1 database, so it survives clearing the browser and follows you acro
 Manual deploy from your machine: `npx wrangler login`, then `npm run deploy`, and
 `npx wrangler secret put GEMINI_API_KEY`. Test the Worker locally (with a simulated D1) using `npm run cf:dev`.
 
-**Cloud history:** each browser generates a random sync key (kept in `localStorage`) and sends it with every
+**Cloud history:** every generated essay is saved immediately (0 attempts), then updated by typing results and the cloze score; a badge in the top bar shows the sync state and failed saves retry automatically. Each browser generates a random sync key (kept in `localStorage`) and sends it with every
 history request; the server stores only its SHA-256 hash. Anyone holding that key can read that history, and there
 are no accounts. History merges by essay id (newer wins); an essay deleted on one device can reappear from another.
 
@@ -67,6 +67,7 @@ Worker behind Cloudflare Access (Zero Trust, free for up to 50 users) or keep th
 - `src/lib/typing.ts`: pure typing engine (the single source of truth is the typed string).
 - `src/lib/storage.ts`: history in `localStorage` (corrupt data is backed up, never silently overwritten). `src/lib/cloud.ts`: optional D1 sync via the API.
 - `server/core.mjs`: dependency-free, web-standard API (`Request` -> `Response`):
-  `GET /api/health`, `POST /api/extract` (r.jina.ai), `POST /api/generate` (Gemini default `gemini-3.5-flash-lite`, override with `GEMINI_MODEL`; JSON schema output, retries for bad JSON / word count), `GET/PUT/DELETE /api/history` (D1).
+  `GET /api/health`, `POST /api/extract` (r.jina.ai), `POST /api/generate` (Gemini default `gemini-3.5-flash-lite`, override with `GEMINI_MODEL`; JSON schema output, retries for bad JSON / word count), `GET/PUT/DELETE /api/history` and `GET /api/vocabulary` (D1: `sessions` = one row per essay, `vocabulary` = one row per tagged phrase).
+  URL import fetches the page directly (browser-like request, built-in HTML-to-text) and only falls back to r.jina.ai (optional `JINA_API_KEY` secret) if the site refuses.
   `server/api.mjs` mounts it into Vite (dev and `vite preview`); `worker/index.mjs` runs it on Cloudflare.
   The API key is read server-side only and never reaches the browser.

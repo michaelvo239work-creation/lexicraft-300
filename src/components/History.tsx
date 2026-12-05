@@ -82,7 +82,7 @@ export default function History({ sessions, onPractice, onDelete, onNew }: Props
       <div className="center">
         <div className="card empty-card">
           <h1 className="h1">Your archive is empty</h1>
-          <p className="lead">Finish typing an essay and it will be saved here automatically, along with every phrase you practised.</p>
+          <p className="lead">Every essay you generate is saved here automatically, along with all its phrases.</p>
           <button className="btn primary big" onClick={onNew}>
             Start a session
           </button>
@@ -130,11 +130,11 @@ export default function History({ sessions, onPractice, onDelete, onNew }: Props
                   </td>
                   <td className="src-cell">{sourceLabel(s)}</td>
                   <td className="num">
-                    {s.wpm}
+                    {s.attempts === 0 ? <span className="muted small-text">not yet</span> : s.wpm}
                     {s.bestWpm > s.wpm && <span className="muted small-text"> (best {s.bestWpm})</span>}
                   </td>
                   <td className="num">
-                    {s.accuracy}%
+                    {s.attempts === 0 ? <span className="muted small-text">not yet</span> : `${s.accuracy}%`}
                     {s.bestAccuracy > s.accuracy && <span className="muted small-text"> (best {s.bestAccuracy}%)</span>}
                   </td>
                   <td className="num">{s.attempts}</td>
