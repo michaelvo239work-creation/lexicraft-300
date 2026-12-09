@@ -278,6 +278,8 @@ async function callGemini({ apiKey, model, text, note, useSchema }) {
     const msg = data?.error?.message || `HTTP ${res.status}`;
     const err = new HttpError(res.status === 429 ? 429 : 502, `Gemini error: ${msg}`);
     err.schemaProblem = res.status === 400 && /schema|response_schema|responseSchema/i.test(msg);
+    err.overloaded = res.status === 503 || res.status === 429 || res.status === 500 || /high demand|overloaded|unavailable/i.test(msg);
+    err.modelMissing = res.status === 404 || /not found|no longer available|retired|not supported for generateContent/i.test(msg);
     throw err;
   }
   const out = (data?.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? '').join('');
@@ -299,7 +301,34 @@ function parseEssayJson(raw) {
   return obj;
 }
 
-async function generateEssay({ apiKey, model, text }) {
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Gemini models get overloaded (503 "high demand") or rate limited. Try the preferred model, retry it once
+ * after a short pause, then move down the fallback list (env GEMINI_FALLBACK_MODELS, comma separated).
+ */
+async function callGeminiResilient(args, models) {
+  let lastError = null;
+  for (const model of models) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        return await callGemini({ ...args, model });
+      } catch (e) {
+        lastError = e;
+        if (e.schemaProblem) throw e; // handled by the caller (retry without a schema)
+        if (e.modelMissing) break; // this model id is not usable: next model
+        if (!e.overloaded) throw e;
+        if (attempt === 0) await sleep(1500);
+      }
+    }
+  }
+  if (lastError?.overloaded) {
+    throw new HttpError(503, 'Gemini is overloaded right now (every model tried is busy). Wait a minute and try again.');
+  }
+  throw lastError;
+}
+
+async function generateEssay({ apiKey, models, text }) {
   let useSchema = true;
   let best = null;
   let bestDist = Infinity;
@@ -307,7 +336,7 @@ async function generateEssay({ apiKey, model, text }) {
   for (let attempt = 0; attempt < 3; attempt++) {
     let raw;
     try {
-      raw = await callGemini({ apiKey, model, text, note, useSchema });
+      raw = await callGeminiResilient({ apiKey, text, note, useSchema }, models);
     } catch (e) {
       if (e.schemaProblem && useSchema) {
         useSchema = false; // fall back to JSON mode without a schema
@@ -499,6 +528,11 @@ async function handleHistory(request, path, env) {
 export async function handleApi(request, env = {}) {
   const apiKey = (env.GEMINI_API_KEY || '').trim();
   const model = (env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
+  const fallbacks = (env.GEMINI_FALLBACK_MODELS ?? 'gemini-flash-lite-latest,gemini-flash-latest,gemini-2.5-flash')
+    .split(',')
+    .map((m) => m.trim())
+    .filter(Boolean);
+  const models = [...new Set([model, ...fallbacks])];
   const path = new URL(request.url).pathname;
   try {
     if (request.method === 'GET' && path === '/api/health') return json(200, { ai: Boolean(apiKey), model, cloud: Boolean(env.DB) });
@@ -515,7 +549,7 @@ export async function handleApi(request, env = {}) {
       const { text } = await readJson(request);
       const source = String(text ?? '').trim().slice(0, MAX_SOURCE_CHARS);
       if (source.length < 40) throw new HttpError(400, 'Please provide at least a few sentences of source text.');
-      return json(200, { essay: await generateEssay({ apiKey, model, text: source }) });
+      return json(200, { essay: await generateEssay({ apiKey, models, text: source }) });
     }
 
     if (path === '/api/history' || path.startsWith('/api/history/') || path === '/api/vocabulary' || path.startsWith('/api/progress/')) return await handleHistory(request, path, env);
