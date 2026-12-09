@@ -309,6 +309,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  */
 async function callGeminiResilient(args, models) {
   let lastError = null;
+  let sawOverload = false;
   for (const model of models) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
@@ -318,11 +319,12 @@ async function callGeminiResilient(args, models) {
         if (e.schemaProblem) throw e; // handled by the caller (retry without a schema)
         if (e.modelMissing) break; // this model id is not usable: next model
         if (!e.overloaded) throw e;
+        sawOverload = true;
         if (attempt === 0) await sleep(1500);
       }
     }
   }
-  if (lastError?.overloaded) {
+  if (sawOverload) {
     throw new HttpError(503, 'Gemini is overloaded right now (every model tried is busy). Wait a minute and try again.');
   }
   throw lastError;
@@ -528,7 +530,7 @@ async function handleHistory(request, path, env) {
 export async function handleApi(request, env = {}) {
   const apiKey = (env.GEMINI_API_KEY || '').trim();
   const model = (env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
-  const fallbacks = (env.GEMINI_FALLBACK_MODELS ?? 'gemini-flash-lite-latest,gemini-flash-latest,gemini-2.5-flash')
+  const fallbacks = (env.GEMINI_FALLBACK_MODELS ?? 'gemini-flash-lite-latest,gemini-flash-latest')
     .split(',')
     .map((m) => m.trim())
     .filter(Boolean);
