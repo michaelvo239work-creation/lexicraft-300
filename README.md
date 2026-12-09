@@ -53,6 +53,8 @@ Worker behind Cloudflare Access (Zero Trust, free for up to 50 users) or keep th
 
 ## What's in it
 
+- **Irregular Verbs** tab: tap-to-answer quiz (no typing, built for phones) on the 116 verbs of the Cambridge English irregular verb list. Fill the gap in a sentence or pick the form, past simple / past participle / mixed, 10-50 questions. Verbs you miss come up more often, there is a "my weak verbs" mode, and progress syncs to D1 (`/api/progress/verbs`). Verb data: `src/lib/verbs.ts`.
+
 - **New Session**: URL or raw text, loading stages ("Extracting source text..." then "Crafting 300-word essay & tagging collocations..."), sample essay.
 - **Practice Studio**: annotated essay (amber = idioms/phrasal verbs, sky = collocations, emerald = syntactic frames) with hover/click popovers.
   - *Shadow*: word-by-word check; a wrong word turns red and the space is refused; live Meaning Bar for the phrase you've reached.

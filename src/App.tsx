@@ -6,8 +6,9 @@ import { deleteRecord, fetchRemoteHistory, mergeHistory, pushRecord } from './li
 import NewSession from './components/NewSession';
 import PracticeStudio from './components/PracticeStudio';
 import History from './components/History';
+import VerbQuiz from './components/VerbQuiz';
 
-type Tab = 'new' | 'practice' | 'history';
+type Tab = 'new' | 'practice' | 'history' | 'verbs';
 
 interface Active {
   essay: Essay;
@@ -98,6 +99,7 @@ export default function App() {
     { id: 'new', label: 'New Session' },
     { id: 'practice', label: 'Practice Studio' },
     { id: 'history', label: 'History Archive' },
+    { id: 'verbs', label: 'Irregular Verbs' },
   ];
 
   return (
@@ -152,6 +154,8 @@ export default function App() {
               </div>
             </div>
           ))}
+
+        {tab === 'verbs' && <VerbQuiz />}
 
         {tab === 'history' && (
           <History

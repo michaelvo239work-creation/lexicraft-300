@@ -68,3 +68,14 @@ export function mergeHistory(local: SessionRecord[], remote: SessionRecord[]): S
   }
   return [...map.values()].sort((a, b) => (a.date < b.date ? 1 : -1));
 }
+
+/** Small per-user progress blobs (irregular-verb stats). Null when there is no cloud. */
+export async function fetchProgress<T>(key: string): Promise<T | null> {
+  const res = await call(`/api/progress/${key}`);
+  if (!res) return null;
+  const body = (await res.json().catch(() => null)) as { data?: T | null } | null;
+  return body?.data ?? null;
+}
+
+export const pushProgress = async (key: string, data: unknown): Promise<boolean> =>
+  (await call(`/api/progress/${key}`, { method: 'PUT', body: JSON.stringify({ data }) })) !== null;

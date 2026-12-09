@@ -8,6 +8,7 @@
  *   GET    /api/history        -> { records }            practice history (needs D1 + x-sync-key)
  *   PUT    /api/history/:id    { record }                upsert one record
  *   DELETE /api/history/:id                              delete one record
+ *   GET/PUT /api/progress/verbs                          irregular-verb quiz progress (JSON blob)
  *   GET    /api/vocabulary     -> { vocabulary }         every tagged phrase (filled from saved essays)
  *
  * The Gemini key stays on the server (env GEMINI_API_KEY) and is never sent to the browser.
@@ -360,6 +361,10 @@ async function ensureSchema(db) {
       'CREATE TABLE IF NOT EXISTS vocabulary (user_id TEXT NOT NULL, essay_id TEXT NOT NULL, phrase_key TEXT NOT NULL, phrase TEXT NOT NULL, category TEXT NOT NULL, meaning TEXT NOT NULL, usage_tip TEXT NOT NULL, essay_title TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (user_id, essay_id, phrase_key))',
     ),
     db.prepare('CREATE INDEX IF NOT EXISTS vocabulary_user_phrase ON vocabulary (user_id, phrase_key)'),
+    // small per-user JSON blobs (e.g. irregular-verb quiz progress)
+    db.prepare(
+      'CREATE TABLE IF NOT EXISTS progress (user_id TEXT NOT NULL, key TEXT NOT NULL, updated_at TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (user_id, key))',
+    ),
   ]);
   readyDbs.add(db);
 }
@@ -402,6 +407,36 @@ async function handleHistory(request, path, env) {
       .bind(userId)
       .all();
     return json(200, { vocabulary: results ?? [] });
+  }
+
+  if (path.startsWith('/api/progress/')) {
+    const key = path.slice('/api/progress/'.length);
+    if (key !== 'verbs') throw new HttpError(404, 'Unknown progress key.');
+    if (request.method === 'GET') {
+      const row = await db.prepare('SELECT data, updated_at FROM progress WHERE user_id = ?1 AND key = ?2').bind(userId, key).first();
+      let data = null;
+      try {
+        data = row ? JSON.parse(row.data) : null;
+      } catch {
+        /* ignore unreadable row */
+      }
+      return json(200, { data, updatedAt: row?.updated_at ?? null });
+    }
+    if (request.method === 'PUT') {
+      const { data } = await readJson(request);
+      if (!data || typeof data !== 'object' || Array.isArray(data)) throw new HttpError(400, 'Invalid progress data.');
+      const text = JSON.stringify(data);
+      if (text.length > 100_000) throw new HttpError(413, 'Progress too large.');
+      await db
+        .prepare(
+          'INSERT INTO progress (user_id, key, updated_at, data) VALUES (?1, ?2, ?3, ?4) ' +
+            'ON CONFLICT (user_id, key) DO UPDATE SET updated_at = excluded.updated_at, data = excluded.data',
+        )
+        .bind(userId, key, new Date().toISOString(), text)
+        .run();
+      return json(200, { ok: true });
+    }
+    throw new HttpError(405, 'Method not allowed.');
   }
 
   const id = decodeURIComponent(path.slice('/api/history/'.length));
@@ -483,7 +518,7 @@ export async function handleApi(request, env = {}) {
       return json(200, { essay: await generateEssay({ apiKey, model, text: source }) });
     }
 
-    if (path === '/api/history' || path.startsWith('/api/history/') || path === '/api/vocabulary') return await handleHistory(request, path, env);
+    if (path === '/api/history' || path.startsWith('/api/history/') || path === '/api/vocabulary' || path.startsWith('/api/progress/')) return await handleHistory(request, path, env);
 
     throw new HttpError(404, 'Not found.');
   } catch (e) {
