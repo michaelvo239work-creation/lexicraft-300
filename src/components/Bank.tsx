@@ -3,6 +3,7 @@ import type { Category, SessionRecord } from '../types';
 import { CATEGORY_META } from '../types';
 import { buildBank } from '../lib/bank';
 import { downloadText, toCsv } from '../lib/csv';
+import { allVocabulary, vocabularyAnki, vocabularyCsv } from '../lib/vocabExport';
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 
@@ -17,11 +18,17 @@ export default function Bank({ sessions }: { sessions: SessionRecord[] }) {
   const phrases = bank.phrases.filter((b) => (cat === 'all' || b.category === cat) && match([b.phrase, b.meaning, b.usage_tip, ...b.titles]));
   const grammar = bank.grammar.filter((g) => match([g.pattern, g.example, g.explanation, g.how_to_use, ...g.titles]));
 
+  const today = () => new Date().toISOString().slice(0, 10);
+  const shownTerms = () => {
+    const wanted = new Set(phrases.map((b) => b.phrase.toLowerCase()));
+    return allVocabulary(sessions).filter((v) => wanted.has(v.term.toLowerCase()));
+  };
+
   function exportCsv() {
-    const rows: string[][] = [['Type', 'Phrase or pattern', 'Meaning or explanation', 'Usage', 'Example', 'Essays', 'Date saved']];
-    for (const b of phrases) rows.push([CATEGORY_META[b.category].label, b.phrase, b.meaning, b.usage_tip, '', b.titles.join(' | '), fmtDate(b.date)]);
-    for (const g of grammar) rows.push(['Grammar structure', g.pattern, g.explanation, g.how_to_use, g.example, g.titles.join(' | '), fmtDate(g.date)]);
-    downloadText(`lexicraft-bank-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(rows));
+    if (view === 'phrases') return downloadText(`lexicraft-vocabulary-${today()}.csv`, vocabularyCsv(shownTerms()));
+    const rows: string[][] = [['pattern', 'explanation', 'how_to_use', 'example', 'essays', 'date_saved']];
+    for (const g of grammar) rows.push([g.pattern, g.explanation, g.how_to_use, g.example, g.titles.join(' | '), fmtDate(g.date)]);
+    downloadText(`lexicraft-grammar-${today()}.csv`, toCsv(rows));
   }
 
   return (
@@ -42,16 +49,21 @@ export default function Bank({ sessions }: { sessions: SessionRecord[] }) {
         <input className="search" type="search" placeholder="Search phrases, patterns, essays…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search bank" />
         {view === 'phrases' && (
           <div className="chips">
-            {(['all', 'idiom', 'collocation', 'syntactic_frame'] as const).map((c) => (
+            {(['all', 'verb', 'noun', 'collocation', 'idiom', 'syntactic_frame'] as const).filter((c) => c === 'all' || bank.phrases.some((b) => b.category === c)).map((c) => (
               <button key={c} className={`chip ${c !== 'all' ? `hl-${c}` : ''} ${cat === c ? 'on' : ''}`} onClick={() => setCat(c)}>
                 {c === 'all' ? 'All' : CATEGORY_META[c].label}
               </button>
             ))}
           </div>
         )}
-        <button className="btn" onClick={exportCsv} disabled={phrases.length + grammar.length === 0}>
-          Export CSV ({phrases.length + grammar.length})
+        <button className="btn" onClick={exportCsv} disabled={(view === 'phrases' ? phrases : grammar).length === 0}>
+          Export CSV ({(view === 'phrases' ? phrases : grammar).length})
         </button>
+        {view === 'phrases' && (
+          <button className="btn" onClick={() => downloadText(`lexicraft-anki-${today()}.txt`, vocabularyAnki(shownTerms()), 'text/plain;charset=utf-8')} disabled={phrases.length === 0}>
+            Export to Anki
+          </button>
+        )}
       </div>
 
       {view === 'phrases' ? (

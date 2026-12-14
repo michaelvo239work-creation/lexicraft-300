@@ -12,9 +12,14 @@ export function ReferenceContent({ essay }: { essay: Essay }) {
           {highlights.map((h, i) => (
             <li key={i} className={`hl-${h.category}`}>
               <span className="learned-phrase">{h.phrase}</span>
-              <span className="learned-cat">{CATEGORY_META[h.category].label}</span>
+              <span className="learned-cat">
+                {[CATEGORY_META[h.category].label, h.lemma && h.lemma.toLowerCase() !== h.phrase.toLowerCase() ? `base: ${h.lemma}` : '', h.cefr_level, h.source_bank]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
               <span>{h.meaning}</span>
               {h.usage_tip && <span className="muted small-text">{h.usage_tip}</span>}
+              {h.example && <span className="ref-example">“{h.example}”</span>}
             </li>
           ))}
         </ul>
@@ -22,7 +27,7 @@ export function ReferenceContent({ essay }: { essay: Essay }) {
       <section>
         <h3 className="side-h">Grammar structures ({essay.grammar_structures.length})</h3>
         {essay.grammar_structures.length === 0 ? (
-          <p className="muted small-text">This essay was saved before grammar notes existed. Generate a new one to get them.</p>
+          <p className="muted small-text">No grammar notes for this essay.</p>
         ) : (
           <ul className="ref-list">
             {essay.grammar_structures.map((g, i) => (

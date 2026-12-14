@@ -1,7 +1,7 @@
 # LexiCraft 300
 
 Micro-essay learning and practice. Pick a saved source (link or RSS feed) or paste a URL or text, get a
-280-320 word analytical essay with tagged idioms / collocations / syntactic frames and grammar notes, then
+250-300 word essay in plain, clear English with a vocabulary bank (Vietnamese meanings, usage tips, examples) and grammar notes, then
 type it, rebuild it from blocks, or quiz yourself on it. Essays and sources sync across devices.
 
 ## Run locally
@@ -77,14 +77,16 @@ Economist) generally block scraping too. In those cases paste the article text.
 
 ## What's in it
 
-- **New Session**: saved source (feeds list the latest 8 articles) or pasted URL / raw text.
+- **New Session**: the newest headlines from all your feeds are fetched on every visit (or pick one source), or paste a
+  link, article or topic. Pasting an exported essay JSON loads it without calling the AI.
 - **Practice Studio**, with a task switcher and a collapsible vocabulary and grammar reference:
   - *Typing Studio*: Shadow (word-by-word check with a live Meaning Bar) or Ghost (the active sentence blurs; Peek).
   - *Sentence Assembly*: rebuild each sentence from 5-8 blocks, highlighted phrases kept whole; Hard mode adds
     preposition / collocation traps. No extra AI call.
   - *Vocab & Grammar*: study sheet and cloze self-test.
-- **History Archive**: search and filter by topic, date, source and completion; replay any task.
-- **Collocation & Grammar Bank**: everything learned, searchable, CSV export.
+- **History Archive**: search and filter by topic, date, source and completion; replay any task, or rewrite an older
+  essay in the current plain style (the original is kept).
+- **Collocation & Grammar Bank**: everything learned, searchable; vocabulary CSV and Anki export.
 - **Irregular Verbs**: tap-to-answer quiz on the 116 verbs of the Cambridge English list.
 
 ## Architecture
@@ -92,6 +94,9 @@ Economist) generally block scraping too. In those cases paste the article text.
 - `server/core.mjs` routes the API (`Request` -> `Response`): `extract.mjs`, `feed.mjs`, `ai.mjs` (Gemini, JSON
   schema output, retries and model fallback), `state.mjs`. `server/api.mjs` mounts it into Vite;
   `worker/index.mjs` runs it on Cloudflare. The API key never reaches the browser.
-- `shared/`: default sources and merge rules used by both server and browser.
+- `shared/`: default sources, merge rules and the essay + `vocabulary_bank` JSON format, used by server and browser.
+- Writing rules (length, banned words, topic sentences, vocabulary count) live in `server/ai.mjs`; a draft that breaks
+  them is sent back to the model up to twice. CEFR level and word-list labels are the model's estimate, not checked
+  against the Oxford or Cambridge lists.
 - `src/lib/`: `storage.ts` (local data), `useSync.ts` (cloud sync), `essay.ts` (normalises AI output),
   `typing.ts` (typing engine), `chunks.ts` (assembly game), `bank.ts`.

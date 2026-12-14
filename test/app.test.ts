@@ -4,6 +4,8 @@ import { normalizeEssay } from '../src/lib/essay';
 import { MAX_BLOCKS, MIN_BLOCKS, buildSentences, checkOrder, distractorsFor, shuffled } from '../src/lib/chunks';
 import { cleanData, deleteEssay, deleteSource, emptyData, isCompleted, recordCloze, recordCompletion, recordGame, recordGenerated } from '../src/lib/storage';
 import { buildBank } from '../src/lib/bank';
+import { allVocabulary, toEssayJson, vocabularyAnki, vocabularyCsv, vocabularyOf } from '../src/lib/vocabExport';
+import { applyInput } from '../src/lib/typing';
 
 const essay = normalizeEssay(SAMPLE_ESSAY);
 const source = { kind: 'sample' as const, value: 'x' };
@@ -98,5 +100,45 @@ describe('saved data', () => {
     const bank = buildBank([...data.history, ...data.history]);
     expect(bank.phrases).toHaveLength(essay.paragraphs.flatMap((p) => p.highlights).length);
     expect(bank.grammar).toHaveLength(5);
+  });
+});
+
+describe('vocabulary bank format', () => {
+  const source = { kind: 'sample' as const, value: 'x' };
+
+  it('imports its own export: same text, terms and details', () => {
+    const imported = normalizeEssay({
+      essay: { title: 'Plain', word_count: 0, target_cefr: 'C1', paragraphs: ['Cities curb traffic with fees\u2014and riders benefit. It works.'] },
+      vocabulary_bank: [{ term: 'curb traffic', lemma: 'curb', pos: 'verb', cefr_level: 'C1', source_bank: 'AWL', meaning_vi: 'hạn chế xe cộ', writing_tip: 'curb + noun', practice_example: 'The bank curbed lending.' }],
+    });
+    expect(imported.paragraphs[0].highlights[0]).toMatchObject({ category: 'verb', meaning: 'hạn chế xe cộ', example: 'The bank curbed lending.' });
+    const [item] = vocabularyOf(imported);
+    expect(item).toMatchObject({ term: 'curb traffic', pos: 'verb', context_sentence: 'Cities curb traffic with fees\u2014and riders benefit.' });
+    expect(normalizeEssay(JSON.parse(toEssayJson(imported))).paragraphs).toEqual(imported.paragraphs);
+  });
+
+  it('exports every saved term once, as CSV columns and Anki cards', () => {
+    const data = recordGenerated(emptyData(), normalizeEssay(SAMPLE_ESSAY), source);
+    const items = allVocabulary([...data.history, ...data.history]);
+    expect(items).toHaveLength(19);
+    expect(vocabularyCsv(items).split('\r\n')[0]).toBe('term,lemma,pos,cefr_level,source_bank,meaning_vi,writing_tip,context_sentence,practice_example,essay');
+    const anki = vocabularyAnki(items).split('\n');
+    expect(anki.slice(0, 3)).toEqual(['#separator:tab', '#html:true', '#tags column:3']);
+    expect(anki.slice(3)).toHaveLength(19);
+    for (const card of anki.slice(3)) expect(card.split('\t')).toHaveLength(3);
+  });
+
+  it('lets "-" or "--" type an em dash', () => {
+    const tokens = [{ text: 'fees\u2014and', paraStart: true }];
+    for (const keys of ['fees-and', 'fees--and', 'fees\u2014and']) {
+      let typed = '';
+      let errors = 0;
+      for (const ch of keys) {
+        const r = applyInput(typed, typed + ch, tokens);
+        typed = r.typed;
+        errors += r.errors;
+      }
+      expect([typed, errors]).toEqual(['fees\u2014and', 0]);
+    }
   });
 });

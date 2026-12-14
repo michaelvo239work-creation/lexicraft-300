@@ -140,7 +140,7 @@ export default function PracticeStudio({ essay, source, initialMode, onComplete,
       </div>
 
       <div className="legend">
-        {(Object.keys(CATEGORY_META) as (keyof typeof CATEGORY_META)[]).map((c) => (
+        {(Object.keys(CATEGORY_META) as (keyof typeof CATEGORY_META)[]).filter((c) => essay.paragraphs.some((p) => p.highlights.some((h) => h.category === c))).map((c) => (
           <span key={c} className={`legend-item hl-${c}`}>
             <span className="swatch" /> {CATEGORY_META[c].blurb}
           </span>

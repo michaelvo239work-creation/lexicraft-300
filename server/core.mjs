@@ -61,7 +61,7 @@ export async function handleApi(request, env = {}) {
       }
       const { text, sourceUrl } = await readJson(request);
       const source = String(text ?? '').trim().slice(0, MAX_SOURCE_CHARS);
-      if (source.length < 40) throw new HttpError(400, 'Please provide at least a few sentences of source text.');
+      if (source.length < 10) throw new HttpError(400, 'Give a topic, some data or an article (at least 10 characters).');
       const essay = await generateEssay({ apiKey, models: [...new Set([model, ...fallbacks])], text: source });
       essay.source_url = typeof sourceUrl === 'string' ? sourceUrl.slice(0, 2000) : '';
       essay.created_at = new Date().toISOString();

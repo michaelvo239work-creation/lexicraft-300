@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ConfiguredSource, Essay, Source } from '../types';
 import { SAMPLE_ESSAY } from '../lib/sample';
 import { normalizeEssay } from '../lib/essay';
+import { isVocabFormat } from '../../shared/essaySchema.mjs';
 import { extractFromUrl, fetchFeed, generateEssay, getApiStatus, type ApiStatus, type FeedItem } from '../lib/api';
 import SourcesManager from './SourcesManager';
 
@@ -17,11 +18,42 @@ type InputMode = 'sources' | 'paste';
 
 const isUrl = (s: string) => /^https?:\/\/\S+$/i.test(s.trim());
 
+const ALL = 'all';
+const LAST_SOURCE = 'lexicraft300.lastSource';
+const STALE_AFTER = 10 * 60_000;
+type Headline = FeedItem & { from: string; category: string };
+
+const lastSource = () => {
+  try {
+    return localStorage.getItem(LAST_SOURCE) || ALL;
+  } catch {
+    return ALL;
+  }
+};
+
+const shortDate = (d: string) => {
+  const t = new Date(d);
+  return d && !Number.isNaN(t.getTime()) ? t.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
+};
+
+/** A pasted essay + vocabulary_bank JSON is imported as it is, without calling the AI. */
+function importedEssay(text: string): Essay | null {
+  const body = text.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+  if (!body.startsWith('{')) return null;
+  try {
+    const raw = JSON.parse(body);
+    return isVocabFormat(raw) ? normalizeEssay(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function NewSession({ sources, onSaveSource, onDeleteSource, onReady }: Props) {
   const [inputMode, setInputMode] = useState<InputMode>('sources');
   const [input, setInput] = useState('');
-  const [sourceId, setSourceId] = useState('');
-  const [items, setItems] = useState<FeedItem[]>([]);
+  const [sourceId, setSourceId] = useState(lastSource);
+  const [items, setItems] = useState<Headline[]>([]);
+  const [fetchedAt, setFetchedAt] = useState(0);
   const [picked, setPicked] = useState('');
   const [feedState, setFeedState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [feedError, setFeedError] = useState('');
@@ -36,46 +68,77 @@ export default function NewSession({ sources, onSaveSource, onDeleteSource, onRe
   }, []);
 
   const source = sources.find((s) => s.id === sourceId);
+  const isAll = sourceId === ALL || !source;
+  const feeds = isAll ? sources.filter((s) => s.type === 'rss') : source.type === 'rss' ? [source] : [];
+  const feedKey = feeds.map((s) => `${s.id} ${s.url}`).join('\n');
   const trimmed = input.trim();
+  const imported = inputMode === 'paste' ? importedEssay(trimmed) : null;
   const pastedUrl = isUrl(trimmed);
   const busy = stage !== 'idle';
   const categories = [...new Set(sources.map((s) => s.category))].sort();
-  const targetUrl = inputMode === 'paste' ? (pastedUrl ? trimmed : '') : source?.type === 'rss' ? picked : (source?.url ?? '');
+  const usesFeed = isAll || source.type === 'rss';
+  const chosen = items.find((i) => i.link === picked);
+  const targetUrl = inputMode === 'paste' ? (pastedUrl ? trimmed : '') : usesFeed ? (chosen?.link ?? '') : source.url;
   const ready = inputMode === 'paste' ? Boolean(trimmed) : Boolean(targetUrl);
 
-  async function loadFeed(s: ConfiguredSource) {
+  /** Always asks the sites again, so the list is as fresh as their feeds. */
+  async function loadHeadlines() {
     const request = ++feedRequest.current;
-    setItems([]);
-    setPicked('');
     setFeedError('');
-    setFeedState('loading');
-    try {
-      const list = await fetchFeed(s.url);
-      if (request !== feedRequest.current) return; // another source was chosen meanwhile
-      setItems(list);
+    if (feeds.length === 0) {
+      setItems([]);
       setFeedState('idle');
-    } catch (e) {
-      if (request !== feedRequest.current) return;
-      setFeedError(e instanceof Error ? e.message : 'Could not load the feed.');
-      setFeedState('error');
+      return;
     }
+    setFeedState('loading');
+    const results = await Promise.allSettled(feeds.map((f) => fetchFeed(f.url)));
+    if (request !== feedRequest.current) return; // another source was chosen meanwhile
+    const lists = results.map((r, n) => (r.status === 'fulfilled' ? r.value.map((i) => ({ ...i, from: feeds[n].name, category: feeds[n].category })) : []));
+    // Newest of every feed first, then the second newest, and so on.
+    const merged: Headline[] = [];
+    const perFeed = feeds.length > 1 ? 4 : 8;
+    for (let rank = 0; rank < perFeed; rank++) for (const list of lists) if (list[rank]) merged.push(list[rank]);
+    setItems(merged);
+    setFetchedAt(Date.now());
+    const failed = results.flatMap((r, n) => (r.status === 'rejected' ? [`${feeds[n].name}: ${r.reason instanceof Error ? r.reason.message : 'could not load'}`] : []));
+    setFeedError(failed.join(' '));
+    setFeedState(failed.length ? 'error' : 'idle');
   }
+
+  // Fresh headlines on every visit, and when the source or its link changes.
+  useEffect(() => {
+    void loadHeadlines();
+  }, [sourceId, feedKey]);
+
+  // Coming back to a tab that has been open for a while refreshes too.
+  useEffect(() => {
+    const wake = () => {
+      if (document.visibilityState === 'visible' && fetchedAt && Date.now() - fetchedAt > STALE_AFTER) void loadHeadlines();
+    };
+    document.addEventListener('visibilitychange', wake);
+    return () => document.removeEventListener('visibilitychange', wake);
+  }, [fetchedAt, feedKey]);
 
   function chooseSource(id: string) {
     setSourceId(id);
     setError('');
-    feedRequest.current++;
     setItems([]);
     setPicked('');
-    setFeedState('idle');
-    const s = sources.find((x) => x.id === id);
-    if (s?.type === 'rss') void loadFeed(s);
+    try {
+      localStorage.setItem(LAST_SOURCE, id);
+    } catch {
+      /* ignore */
+    }
   }
 
   async function generate() {
     setError('');
-    if (inputMode === 'paste' && !pastedUrl && trimmed.length < 40) {
-      setError('Paste a URL, or at least a few sentences of text (40+ characters).');
+    if (imported) {
+      onReady(imported, { kind: 'text', value: 'Imported essay' });
+      return;
+    }
+    if (inputMode === 'paste' && !pastedUrl && trimmed.length < 10) {
+      setError('Paste a link, an article, or type a topic (10+ characters).');
       return;
     }
     try {
@@ -89,7 +152,7 @@ export default function NewSession({ sources, onSaveSource, onDeleteSource, onRe
       onReady(
         essay,
         targetUrl ? { kind: 'url', value: targetUrl } : { kind: 'text', value: trimmed.slice(0, 160) },
-        inputMode === 'sources' ? source?.category : undefined,
+        inputMode === 'sources' ? (chosen?.category ?? source?.category) : undefined,
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong.');
@@ -103,8 +166,8 @@ export default function NewSession({ sources, onSaveSource, onDeleteSource, onRe
       <div className="card new-card">
         <h1 className="h1">Build writing muscle memory</h1>
         <p className="lead">
-          Pick a saved source or paste a link or text. LexiCraft rewrites it as a 300-word analytical essay, tags the phrases and
-          grammar worth stealing, and trains you to use them.
+          Pick a saved source or paste a link or text. LexiCraft rewrites it as a short, clear essay (250-300 words), picks vocabulary with
+          Vietnamese meanings, and trains you to use it.
         </p>
 
         <div className="seg-toggle" role="tablist" aria-label="Input type">
@@ -122,8 +185,8 @@ export default function NewSession({ sources, onSaveSource, onDeleteSource, onRe
               Source
             </label>
             <div className="row">
-              <select id="source" value={source ? sourceId : ''} disabled={busy} onChange={(e) => chooseSource(e.target.value)}>
-                <option value="">Choose a source…</option>
+              <select id="source" value={isAll ? ALL : sourceId} disabled={busy} onChange={(e) => chooseSource(e.target.value)}>
+                <option value={ALL}>Latest from all my feeds</option>
                 {categories.map((c) => (
                   <optgroup key={c} label={c}>
                     {sources.filter((s) => s.category === c).map((s) => (
@@ -139,23 +202,27 @@ export default function NewSession({ sources, onSaveSource, onDeleteSource, onRe
               </button>
             </div>
 
-            {source?.blocked && <p className="notice warn">This site usually refuses automated readers. If it fails, open the article and paste its text.</p>}
-            {source && source.type === 'url' && <p className="muted small-text">Generate will read <a href={source.url} target="_blank" rel="noreferrer noopener">{source.url}</a></p>}
-            {source && source.type === 'rss' && (
+            {!isAll && source.blocked && <p className="notice warn">This site usually refuses automated readers. If it fails, open the article and paste its text.</p>}
+            {!usesFeed && <p className="muted small-text">Generate will read <a href={source.url} target="_blank" rel="noreferrer noopener">{source.url}</a></p>}
+            {usesFeed && (
               <div className="feed">
-                {feedState === 'loading' && <p className="muted small-text">Loading latest articles…</p>}
-                {feedState === 'error' && (
-                  <p className="notice err">
-                    {feedError}{' '}
-                    <button className="btn small" onClick={() => void loadFeed(source)}>
-                      Retry
-                    </button>
-                  </p>
-                )}
+                <div className="feed-head">
+                  <span className="muted small-text">
+                    {feedState === 'loading' ? 'Loading latest articles…' : fetchedAt ? `Checked at ${new Date(fetchedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}` : ''}
+                  </span>
+                  <button className="btn small ghost" disabled={busy || feedState === 'loading'} onClick={() => void loadHeadlines()}>
+                    Refresh
+                  </button>
+                </div>
+                {feedState === 'error' && <p className="notice err">{feedError}</p>}
+                {feeds.length === 0 && <p className="muted small-text">No RSS feeds saved yet. Add one under Manage sources.</p>}
                 {items.map((it) => (
                   <label key={it.link} className={`feed-item ${picked === it.link ? 'on' : ''}`}>
                     <input type="radio" name="article" checked={picked === it.link} disabled={busy} onChange={() => setPicked(it.link)} />
-                    <span>{it.title}</span>
+                    <span>
+                      {it.title}
+                      <small>{[isAll ? it.from : '', shortDate(it.date)].filter(Boolean).join(' · ')}</small>
+                    </span>
                   </label>
                 ))}
               </div>
@@ -166,7 +233,7 @@ export default function NewSession({ sources, onSaveSource, onDeleteSource, onRe
         ) : (
           <>
             <label className="field-label" htmlFor="src">
-              Article URL or raw text
+              Article link, raw text, topic, or exported essay JSON
             </label>
             <textarea
               id="src"
@@ -225,7 +292,7 @@ export default function NewSession({ sources, onSaveSource, onDeleteSource, onRe
 
         <div className="row">
           <button className="btn primary big" disabled={busy || !ready} onClick={generate}>
-            {busy ? 'Working…' : 'Generate 300-Word Essay'}
+            {busy ? 'Working…' : imported ? 'Load imported essay' : 'Generate Essay'}
           </button>
           <button className="btn big" disabled={busy} onClick={() => onReady(normalizeEssay(SAMPLE_ESSAY), { kind: 'sample', value: 'Built-in sample essay' })}>
             Load Sample Essay

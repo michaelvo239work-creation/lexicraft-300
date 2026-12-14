@@ -7,6 +7,7 @@ interface Props {
   sessions: SessionRecord[];
   onOpen: (rec: SessionRecord, task: Task, mode: Mode) => void;
   onDelete: (id: string) => void;
+  onRewrite: (rec: SessionRecord) => Promise<void>;
   onNew: () => void;
 }
 
@@ -22,7 +23,9 @@ function host(rec: SessionRecord): string {
   }
 }
 
-export default function History({ sessions, onOpen, onDelete, onNew }: Props) {
+export default function History({ sessions, onOpen, onDelete, onRewrite, onNew }: Props) {
+  const [rewriting, setRewriting] = useState<string | null>(null);
+  const [failed, setFailed] = useState<{ id: string; message: string } | null>(null);
   const [q, setQ] = useState('');
   const [topic, setTopic] = useState('all');
   const [days, setDays] = useState(0);
@@ -43,6 +46,18 @@ export default function History({ sessions, onOpen, onDelete, onNew }: Props) {
         </div>
       </div>
     );
+  }
+
+  async function rewrite(rec: SessionRecord) {
+    setRewriting(rec.id);
+    setFailed(null);
+    try {
+      await onRewrite(rec);
+    } catch (e) {
+      setFailed({ id: rec.id, message: e instanceof Error ? e.message : 'Something went wrong.' });
+    } finally {
+      setRewriting(null);
+    }
   }
 
   const topics = [...new Set(sessions.map((s) => s.topic).filter(Boolean))] as string[];
@@ -148,6 +163,9 @@ export default function History({ sessions, onOpen, onDelete, onNew }: Props) {
               <button className="btn small" onClick={() => onOpen(s, 'review', 'shadow')}>
                 Review Vocab &amp; Grammar
               </button>
+              <button className="btn small" disabled={rewriting !== null} title="Make a new, plainer version with a vocabulary bank. The original stays." onClick={() => void rewrite(s)}>
+                {rewriting === s.id ? 'Rewriting…' : 'Rewrite in clear English'}
+              </button>
               {confirmId === s.id ? (
                 <>
                   <button className="btn small danger" onClick={() => { onDelete(s.id); setConfirmId(null); }}>
@@ -163,6 +181,7 @@ export default function History({ sessions, onOpen, onDelete, onNew }: Props) {
                 </button>
               )}
             </div>
+            {failed?.id === s.id && <p className="notice err">{failed.message}</p>}
           </li>
         ))}
         {shown.length === 0 && <li className="muted">No essays match these filters.</li>}

@@ -63,7 +63,7 @@ export async function extractFromUrl(url: string): Promise<string> {
   return text;
 }
 
-/** Stage 2: turn source text into a structured 300-word essay. */
+/** Stage 2: turn a topic, data or article text into a clear essay with a vocabulary bank. */
 export async function generateEssay(text: string, sourceUrl = ''): Promise<Essay> {
   const { essay } = await post<{ essay: unknown }>('/api/generate', { text, sourceUrl });
   return normalizeEssay(essay);

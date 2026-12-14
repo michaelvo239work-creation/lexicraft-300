@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import type { Essay, Mode, SessionRecord, SessionResult, Source } from './types';
 import { deleteEssay, deleteSource, isCompleted, recordCloze, recordCompletion, recordGame, recordGenerated, saveSource } from './lib/storage';
 import { useSync } from './lib/useSync';
+import { generateEssay } from './lib/api';
 import NewSession from './components/NewSession';
 import Workspace, { type Task } from './components/Workspace';
 import History from './components/History';
@@ -43,6 +44,13 @@ export default function App() {
     // The built-in sample is only saved once it has been practised.
     if (source.kind !== 'sample') change((d) => recordGenerated(d, essay, source, topic));
     open(essay, source);
+  }
+
+  /** A plainer version of a saved essay; the original is kept. */
+  async function rewrite(rec: SessionRecord) {
+    const link = rec.essay.source_url || (rec.source.kind === 'url' ? rec.source.value : '');
+    const essay = await generateEssay(rec.essay.paragraphs.map((p) => p.text).join('\n\n'), link);
+    generated(essay, rec.source.kind === 'sample' ? { kind: 'text', value: rec.essay.title } : rec.source, rec.topic);
   }
 
   return (
@@ -109,6 +117,7 @@ export default function App() {
             onNew={() => setTab('new')}
             onOpen={(rec: SessionRecord, task, mode) => open(rec.essay, rec.source, task, mode)}
             onDelete={(id) => change((d) => deleteEssay(d, id))}
+            onRewrite={rewrite}
           />
         )}
 

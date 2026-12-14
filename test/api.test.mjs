@@ -43,38 +43,57 @@ describe('/api/extract', () => {
   });
 });
 
+const TERMS = ['curb costs', 'raise output', 'assess risk', 'narrow the gap', 'rely on data', 'shift demand', 'boost hiring', 'weigh evidence', 'set targets'];
+const filler = (n) => Array(n).fill('word').join(' ');
+const paragraph = (i, extra = '') => `Firms now plan with care. ${TERMS.slice(i * 3, i * 3 + 3).join(' and ')}. ${extra}${filler(75)}.`;
+const vocab = (term) => ({ term, lemma: term, pos: 'collocation', cefr_level: 'C1', source_bank: 'AWL', meaning_vi: 'nghĩa', writing_tip: 'tip', practice_example: 'ex' });
+const draft = ({ extra = '', terms = TERMS } = {}) => ({
+  essay: { title: 'T', word_count: 0, target_cefr: 'C1', paragraphs: [0, 1, 2].map((i) => paragraph(i, i === 0 ? extra : '')) },
+  source_summary: 's',
+  vocabulary_bank: terms.map(vocab),
+  grammar_structures: [{ pattern: 'p', example_from_essay: 'word', explanation: 'e', how_to_use: 'h' }],
+});
+
+/** Mock Gemini, answering with the given drafts in order and recording each request. */
+function gemini(...drafts) {
+  const sent = [];
+  vi.stubGlobal('fetch', async (_url, init) => {
+    sent.push(JSON.parse(init.body));
+    const next = drafts[Math.min(sent.length, drafts.length) - 1];
+    return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(next) }] } }] });
+  });
+  return sent;
+}
+const generate = (text = 'x'.repeat(80)) => post('/api/generate', { text, sourceUrl: 'https://s.org/a' }, { GEMINI_API_KEY: 'k' });
+const phrases = (essay) => essay.paragraphs.flatMap((p) => p.highlights.map((h) => h.phrase));
+
 describe('/api/generate', () => {
-  it('stamps source and date and returns grammar structures', async () => {
-    const essay = {
-      title: 'T',
-      paragraphs: [0, 1, 2].map((index) => ({ index, text: 'word '.repeat(100).trim(), highlights: [] })),
-      grammar_structures: [{ pattern: 'p', example_from_essay: 'word', explanation: 'e', how_to_use: 'h' }],
-    };
-    let sent;
-    vi.stubGlobal('fetch', async (_url, init) => {
-      sent = JSON.parse(init.body);
-      return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(essay) }] } }] });
-    });
-    const out = await post('/api/generate', { text: 'x'.repeat(80), sourceUrl: 'https://s.org/a' }, { GEMINI_API_KEY: 'k' });
+  it('turns the vocabulary bank into highlights and stamps source and date', async () => {
+    const sent = gemini(draft());
+    const out = await generate();
     expect(out.status).toBe(200);
-    expect(out.body.essay).toMatchObject({ source_url: 'https://s.org/a', grammar_structures: essay.grammar_structures });
+    expect(sent).toHaveLength(1);
+    expect(phrases(out.body.essay)).toEqual(TERMS);
+    expect(out.body.essay.paragraphs[0].highlights[0]).toMatchObject({ meaning: 'nghĩa', usage_tip: 'tip', lemma: 'curb costs', cefr_level: 'C1', source_bank: 'AWL', example: 'ex' });
+    expect(out.body.essay).toMatchObject({ source_url: 'https://s.org/a', title: 'T' });
+    expect(out.body.essay.grammar_structures).toHaveLength(1);
     expect(out.body.essay.created_at).toMatch(/^\d{4}-/);
-    expect(sent.generationConfig.responseSchema.required).toContain('grammar_structures');
-    expect(sent.systemInstruction.parts[0].text).toMatch(/3 to 4 concrete numbers/);
+    expect(sent[0].generationConfig.responseSchema.required).toContain('vocabulary_bank');
+    expect(sent[0].systemInstruction.parts[0].text).toMatch(/3 to 4 concrete numbers/);
   });
 
-  it('returns only highlights that are exact substrings, fixing case and dropping misspellings', async () => {
-    const text = `Over time, small habits don\u2019t fade. ${'word '.repeat(95)}`;
-    const h = (phrase) => ({ phrase, category: 'idiom', meaning: 'm', usage_tip: 'u' });
-    const essay = {
-      title: 'T',
-      paragraphs: [0, 1, 2].map((index) => ({ index, text, highlights: [h('over time'), h("don't fade."), h('tendo to report')] })),
-      grammar_structures: [],
-    };
-    vi.stubGlobal('fetch', async () => Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(essay) }] } }] }));
-    const out = await post('/api/generate', { text: 'x'.repeat(80) }, { GEMINI_API_KEY: 'k' });
-    const [p] = out.body.essay.paragraphs;
-    expect(p.highlights.map((x) => x.phrase)).toEqual(['Over time', "don't fade"]);
-    for (const x of p.highlights) expect(p.text).toContain(x.phrase);
+  it('asks again when a draft uses banned words, and keeps the clean rewrite', async () => {
+    const sent = gemini(draft({ extra: 'This is an unprecedented and robust shift. ' }), draft());
+    const out = await generate();
+    expect(sent).toHaveLength(2);
+    expect(sent[1].contents[0].parts[0].text).toMatch(/banned words.*unprecedented, robust/);
+    expect(JSON.stringify(out.body.essay.paragraphs)).not.toMatch(/unprecedented/);
+  });
+
+  it('returns the closest draft after three tries, with only exact-substring highlights', async () => {
+    const sent = gemini(draft({ terms: ['firms now plan', 'curb costs.', 'tendo to report'] }));
+    const out = await generate('AI in education');
+    expect(sent).toHaveLength(3);
+    expect(phrases(out.body.essay)).toEqual(['Firms now plan', 'curb costs']);
   });
 });

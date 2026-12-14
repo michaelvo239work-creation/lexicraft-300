@@ -1,11 +1,12 @@
 import type { Category, Essay, GrammarStructure, Highlight } from '../types';
+import { fromVocabFormat, isVocabFormat } from '../../shared/essaySchema.mjs';
 
 /* ------------------------------------------------------------------ */
 /* Text normalisation                                                  */
 /* ------------------------------------------------------------------ */
 
 /**
- * Typing-friendly text: straight quotes, no em/en dashes, single spaces.
+ * Typing-friendly text: straight quotes, unspaced American em dashes (typed as "-"), single spaces.
  * Applied to BOTH paragraph text and highlight phrases so substring matches survive.
  */
 export function normText(s: string): string {
@@ -13,7 +14,9 @@ export function normText(s: string): string {
     .replace(/[‘’‛]/g, "'")
     .replace(/[“”]/g, '"')
     .replace(/…/g, '...')
-    .replace(/\s*[—–]\s*/g, ' - ')
+    .replace(/\s+–\s+/g, '—')
+    .replace(/–/g, '-')
+    .replace(/\s*—\s*/g, '—')
     .replace(/ /g, ' ')
     .replace(/\s*\n\s*/g, ' ')
     .replace(/[ \t]+/g, ' ')
@@ -23,7 +26,8 @@ export function normText(s: string): string {
 export const countWords = (s: string): number => (s.match(/\S+/g) ?? []).length;
 
 export function normCategory(c: unknown): Category {
-  const s = String(c ?? '').toLowerCase();
+  const s = String(c ?? '').toLowerCase().trim();
+  if (s === 'verb' || s === 'noun') return s;
   if (s.includes('idiom') || s.includes('phrasal')) return 'idiom';
   if (s.includes('syntactic') || s.includes('frame') || s.includes('transition')) return 'syntactic_frame';
   return 'collocation';
@@ -73,9 +77,18 @@ function normGrammar(raw: unknown): GrammarStructure[] {
     .slice(0, 6);
 }
 
+function details(h: Record<string, unknown>): Partial<Highlight> {
+  const out: Partial<Highlight> = {};
+  for (const k of ['lemma', 'cefr_level', 'source_bank', 'example'] as const) {
+    const v = String(h?.[k] ?? '').trim();
+    if (v) out[k] = v;
+  }
+  return out;
+}
+
 /** Validate + repair AI (or stored) essay JSON. Drops highlights that cannot be located. */
 export function normalizeEssay(raw: unknown): Essay {
-  const r = raw as Record<string, unknown> | null;
+  const r = (isVocabFormat(raw) ? fromVocabFormat(raw) : raw) as Record<string, unknown> | null;
   if (!r || typeof r !== 'object' || !Array.isArray(r.paragraphs) || r.paragraphs.length === 0) {
     throw new Error('Essay JSON has no paragraphs.');
   }
@@ -96,6 +109,7 @@ export function normalizeEssay(raw: unknown): Essay {
           category: normCategory(h?.category),
           meaning: String(h?.meaning ?? '').trim(),
           usage_tip: String(h?.usage_tip ?? '').trim(),
+          ...details(h),
         });
       }
       return { index: i, text, highlights };

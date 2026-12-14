@@ -471,3 +471,21 @@ button.cloud-badge { cursor: pointer; font: inherit; font-size: 12px; }
 .sync-pop .row { margin: 0; }
 .sync-pop details > * + * { margin-top: 8px; }
 .sync-pop summary { cursor: pointer; }
+
+/* ---------- Verb and noun highlights ---------- */
+.legend-item.hl-verb .swatch { background: #fde8ef; border: 1px solid #e79ab5; }
+.legend-item.hl-noun .swatch { background: #efe9fb; border: 1px solid #b6a2e3; }
+.hl.hl-verb, .bank-phrase.hl-verb .hl { background: #fde8ef; box-shadow: 0 -1px 0 #e79ab5 inset; }
+.hl.hl-noun, .bank-phrase.hl-noun .hl { background: #efe9fb; box-shadow: 0 -1px 0 #b6a2e3 inset; }
+.meaning-bar.on.hl-verb, .blank.hl-verb, .chip.hl-verb:not(.on), .chunk.hl-verb { background: #fde8ef; }
+.meaning-bar.on.hl-noun, .blank.hl-noun, .chip.hl-noun:not(.on), .chunk.hl-noun { background: #efe9fb; }
+.learned li.hl-verb, .clue.hl-verb, .chunk.hl-verb { border-color: #e79ab5; }
+.learned li.hl-noun, .clue.hl-noun, .chunk.hl-noun { border-color: #b6a2e3; }
+.ref-list li.hl-verb, .note.hl-verb { border-left-color: #e79ab5; }
+.ref-list li.hl-noun, .note.hl-noun { border-left-color: #b6a2e3; }
+.export-row { justify-content: flex-end; margin: 0 0 10px; }
+
+/* ---------- Latest headlines ---------- */
+.feed-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.feed-item span { display: grid; gap: 2px; }
+.feed-item small { color: var(--muted); }

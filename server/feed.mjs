@@ -68,6 +68,7 @@ export async function fetchFeed(rawUrl) {
     res = await fetch(parsed.href, {
       headers: { 'user-agent': BROWSER_UA, accept: 'application/rss+xml,application/atom+xml,application/xml,text/html;q=0.8' },
       signal: AbortSignal.timeout(20_000),
+      cf: { cacheTtl: 0 }, // always ask the site again: news changes daily
     });
   } catch (e) {
     throw new HttpError(502, `Could not reach that feed (${e?.name === 'TimeoutError' ? 'timed out' : 'network error'}).`);

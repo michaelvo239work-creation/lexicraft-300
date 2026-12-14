@@ -1,10 +1,15 @@
-export type Category = 'collocation' | 'idiom' | 'syntactic_frame';
+export type Category = 'verb' | 'noun' | 'collocation' | 'idiom' | 'syntactic_frame';
 
 export interface Highlight {
   phrase: string;
   category: Category;
   meaning: string;
   usage_tip: string;
+  /** Vocabulary-bank details; absent on essays saved before they existed. */
+  lemma?: string;
+  cefr_level?: string;
+  source_bank?: string;
+  example?: string;
 }
 
 export interface GrammarStructure {
@@ -90,9 +95,11 @@ export interface SessionRecord {
 }
 
 export const CATEGORY_META: Record<Category, { label: string; blurb: string }> = {
-  idiom: { label: 'Idiom / Phrasal verb', blurb: 'Idioms & phrasal verbs' },
-  collocation: { label: 'Collocation', blurb: 'Academic / business collocations' },
-  syntactic_frame: { label: 'Syntactic frame', blurb: 'Transitional & syntactic frames' },
+  verb: { label: 'Verb', blurb: 'Verbs' },
+  noun: { label: 'Noun', blurb: 'Nouns' },
+  collocation: { label: 'Collocation', blurb: 'Collocations' },
+  idiom: { label: 'Idiom', blurb: 'Idioms & phrasal verbs' },
+  syntactic_frame: { label: 'Transition', blurb: 'Transitions & sentence frames' },
 };
 
 export interface Tombstones {

@@ -1,97 +1,64 @@
 /** Source text -> structured essay JSON (Gemini), with retries and model fallback. */
 import { HttpError } from './http.mjs';
+import { fromVocabFormat, isVocabFormat, plain } from '../shared/essaySchema.mjs';
 
-const SYSTEM_PROMPT = `You are an expert writing coach and applied linguist. You build micro-essays that learners type out to develop writing muscle memory.
+const SYSTEM_PROMPT = `Role: You are an expert American writing coach and applied linguist. Your learner is Vietnamese and wants sharp, clear analytical English (CEFR C1 / IELTS 7.5) plus useful vocabulary to reuse in their own writing.
 
 TASK
-Synthesize and rewrite the user's source text into ONE cohesive ANALYTICAL micro-essay of 280 to 320 words (aim for 300), in natural, sophisticated English. Do not copy sentences from the source; paraphrase and restructure. If the source is short, elaborate with relevant context, examples and reasoning so the essay still reaches the length. LENGTH IS A HARD REQUIREMENT: each of the 3 paragraphs must be 90 to 110 words (roughly 5 to 7 sentences each). Use exactly 3 paragraphs:
-  1. Hook & Thesis
-  2. Core Argument & Data Nuance
-  3. Synthesis / Conclusion
+From the user's input (a topic, a data summary or an article), write a concise analytical micro-essay of 250 to 300 words in exactly 3 paragraphs (claim; evidence and nuance; conclusion). Then pick 8 to 12 high-value vocabulary items from it. Paraphrase; do not copy sentences from the source.
 
-KEEP THE FACTS (strict)
-Keep 3 to 4 concrete numbers, percentages, dates, named places, organisations or real-world examples taken from the source, mostly in paragraph 2. Copy figures exactly. Never invent a figure and never replace one with a vague phrase such as "many" or "significantly". If the source truly has no numbers, keep its concrete examples.
+CLARITY COMES FIRST
+Write plainly. A reader should understand every sentence on the first read. Never try to sound impressive.
+- Word level: about 80% everyday words (CEFR A1 to B2), about 18% C1 analytical words, under 2% C2 or rare words.
+- Choose target vocabulary from the Oxford 5000 C1 list, the English Vocabulary Profile C1 level, or the Academic Word List.
+- Prefer strong transitive verbs, analytical nouns, and natural verb-noun or adjective-noun collocations.
+- BANNED: unprecedented, robust, steadfast, visionary, delve, tapestry, paramount, other showy C2 words, corporate buzzwords and empty adjectives.
+- Make concrete people or things the subjects and put the action in the verb: "analyze", not "conduct an analysis of".
+- Active voice in at least 85% of sentences.
+- No throat-clearing: never "It is worth noting that", "In order to", "Due to the fact that".
+- Every sentence adds concrete logic or data.
 
-TYPING-FRIENDLY TEXT (learners will type it by hand)
-- Plain ASCII punctuation only: straight quotes, hyphen-minus. NO em dashes, en dashes, curly quotes, ellipsis characters, bullet points, markdown, or line breaks inside a paragraph.
-- Digits, %, and $ are fine for real figures. No URLs, long number lists, or unusual symbols.
+FACTS
+Keep 3 to 4 concrete numbers, names or real examples from the input, copied exactly. Never invent a figure. If the input is only a topic or has no numbers, argue with concrete examples and use no made-up statistics.
 
-HIGHLIGHTS (the phrases worth learning)
-Tag 10 to 16 phrases across the essay (3 to 6 per paragraph), a healthy mix of the three categories:
-  - "idiom": idioms and phrasal verbs (e.g. "pay off", "put in the hours")
-  - "collocation": academic / business word partnerships (e.g. "draw a distinction", "mitigate risk")
-  - "syntactic_frame": high-impact transitional or syntactic frames (e.g. "Far from being X, ...", "On the other hand", "not only ... but also")
-Rules for every highlight:
-  - "phrase" MUST be an exact, case-sensitive, contiguous substring of that paragraph's "text", 2 to 6 words, with no leading/trailing punctuation or spaces.
-  - Highlights must not overlap each other.
-  - "meaning": a concise plain-English definition (max 18 words).
-  - "usage_tip": a short note on why these words pair together or how to use the pattern (max 22 words).
+STRUCTURE AND AMERICAN PUNCTUATION
+- Open each paragraph with a direct topic sentence under 15 words.
+- Vary rhythm: mix sentences of 18 to 25 words with short ones of 8 to 12 words.
+- No comma splices. Use em dashes (—, no spaces around them) and semicolons correctly and sparingly. Attach every introductory participle phrase to the right subject.
+- Straight quotes only. No bullet points, markdown, ellipses or line breaks inside a paragraph. The learner types this text by hand.
 
-GRAMMAR STRUCTURES
-After writing, pick 4 to 6 notable sentence patterns or grammatical frames that the essay actually uses (e.g. concession clauses, participle openers, cleft sentences, "not only ... but also", inversion, relative clauses). For each:
-  - "pattern": the reusable frame with slots, e.g. "Far from being X, Y ..."
-  - "example_from_essay": the exact sentence or clause from your essay that uses it
-  - "explanation": what the structure does (max 30 words)
-  - "how_to_use": one tip for using it in your own writing (max 30 words)
+VOCABULARY BANK (8 to 12 items, spread over all 3 paragraphs, not overlapping)
+- "term": copied character for character from the essay (same case and ending), 1 to 5 words.
+- "lemma": base dictionary form, e.g. "curb", "offset costs".
+- "pos": verb | noun | collocation | transition.
+- "cefr_level": your honest estimate (B2, C1 or C2). "source_bank": Oxford 5000 | Cambridge EVP | AWL.
+- "meaning_vi": short, accurate Vietnamese meaning in this context, with full diacritics.
+- "writing_tip": one short, simple rule for using it, e.g. "curb + [negative trend], no preposition".
+- "practice_example": a new, simple sentence using the term in a different business or data context.
+
+GRAMMAR STRUCTURES (3 to 5)
+Sentence patterns the essay really uses that the learner can copy: "pattern" (frame with slots), "example_from_essay" (exact sentence or clause), "explanation" and "how_to_use" (plain English, max 25 words each).
 
 OUTPUT
-Return ONLY valid JSON, no prose, matching this structure:
-{
-  "title": "Essay Title",
-  "source_summary": "1-sentence summary of the original input",
-  "word_count": 295,
-  "paragraphs": [
-    { "index": 0, "text": "...", "highlights": [ { "phrase": "...", "category": "collocation | idiom | syntactic_frame", "meaning": "...", "usage_tip": "..." } ] }
-  ],
-  "grammar_structures": [ { "pattern": "...", "example_from_essay": "...", "explanation": "...", "how_to_use": "..." } ]
-}`;
+Return ONLY one JSON object: { "essay": { "title", "word_count", "target_cefr": "C1", "paragraphs": ["...", "...", "..."] }, "source_summary": "one plain sentence about the input", "vocabulary_bank": [ { "term", "lemma", "pos", "cefr_level", "source_bank", "meaning_vi", "writing_tip", "practice_example" } ], "grammar_structures": [ { "pattern", "example_from_essay", "explanation", "how_to_use" } ] }. The title is short and plain.`;
 
-const RESPONSE_SCHEMA = {
-  type: 'OBJECT',
-  properties: {
-    title: { type: 'STRING' },
-    source_summary: { type: 'STRING' },
-    word_count: { type: 'INTEGER' },
-    paragraphs: {
-      type: 'ARRAY',
-      items: {
-        type: 'OBJECT',
-        properties: {
-          index: { type: 'INTEGER' },
-          text: { type: 'STRING' },
-          highlights: {
-            type: 'ARRAY',
-            items: {
-              type: 'OBJECT',
-              properties: {
-                phrase: { type: 'STRING' },
-                category: { type: 'STRING', enum: ['collocation', 'idiom', 'syntactic_frame'] },
-                meaning: { type: 'STRING' },
-                usage_tip: { type: 'STRING' },
-              },
-              required: ['phrase', 'category', 'meaning', 'usage_tip'],
-            },
-          },
-        },
-        required: ['index', 'text', 'highlights'],
-      },
-    },
-  },
-  required: ['title', 'source_summary', 'word_count', 'paragraphs', 'grammar_structures'],
-};
-RESPONSE_SCHEMA.properties.grammar_structures = {
-  type: 'ARRAY',
-  items: {
-    type: 'OBJECT',
-    properties: {
-      pattern: { type: 'STRING' },
-      example_from_essay: { type: 'STRING' },
-      explanation: { type: 'STRING' },
-      how_to_use: { type: 'STRING' },
-    },
-    required: ['pattern', 'example_from_essay', 'explanation', 'how_to_use'],
-  },
-};
+const text_ = { type: 'STRING' };
+const object = (properties) => ({ type: 'OBJECT', properties, required: Object.keys(properties) });
+const list = (items) => ({ type: 'ARRAY', items });
+const strings = (...names) => Object.fromEntries(names.map((n) => [n, text_]));
+
+const RESPONSE_SCHEMA = object({
+  essay: object({ title: text_, word_count: { type: 'INTEGER' }, target_cefr: text_, paragraphs: list(text_) }),
+  source_summary: text_,
+  vocabulary_bank: list(
+    object({
+      ...strings('term', 'lemma'),
+      pos: { type: 'STRING', enum: ['verb', 'noun', 'collocation', 'transition'] },
+      ...strings('cefr_level', 'source_bank', 'meaning_vi', 'writing_tip', 'practice_example'),
+    }),
+  ),
+  grammar_structures: list(object(strings('pattern', 'example_from_essay', 'explanation', 'how_to_use'))),
+});
 
 const wordCount = (s) => (String(s).match(/\S+/g) ?? []).length;
 
@@ -138,23 +105,11 @@ async function callGemini({ apiKey, model, text, note, useSchema }) {
 function parseEssayJson(raw) {
   const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
   const obj = JSON.parse(cleaned);
-  if (!obj || !Array.isArray(obj.paragraphs) || obj.paragraphs.length === 0) throw new Error('missing paragraphs');
-  for (const p of obj.paragraphs) {
-    if (typeof p?.text !== 'string' || !p.text.trim()) throw new Error('empty paragraph');
-    if (!Array.isArray(p.highlights)) p.highlights = [];
-  }
-  return obj;
+  if (!isVocabFormat(obj)) throw new Error('missing paragraphs');
+  const essay = fromVocabFormat(obj);
+  if (!essay.paragraphs.length || essay.paragraphs.some((p) => !p.text)) throw new Error('empty paragraph');
+  return essay;
 }
-
-/** Same punctuation clean-up the browser applies, so quote or dash style never breaks a match. */
-const plain = (s) =>
-  String(s ?? '')
-    .replace(/[\u2018\u2019\u201b]/g, "'")
-    .replace(/[\u201c\u201d]/g, '"')
-    .replace(/\u2026/g, '...')
-    .replace(/\s*[\u2014\u2013]\s*/g, ' - ')
-    .replace(/\s+/g, ' ')
-    .trim();
 
 /** Guarantee every highlight is an exact, case-sensitive substring of its paragraph; drop the ones that are not. */
 function exactHighlights(essay) {
@@ -169,6 +124,25 @@ function exactHighlights(essay) {
     });
   }
   return essay;
+}
+
+const BANNED =
+  /\b(unprecedented|robust(?:ly|ness)?|steadfast|visionary|delv(?:e|es|ed|ing)|tapestry|paramount|it is worth noting|in order to|due to the fact that)\b/gi;
+
+/** What the draft gets wrong, as instructions for the next attempt. Empty when it passes. */
+export function reviewDraft(essay) {
+  const problems = [];
+  const words = essay.paragraphs.reduce((n, p) => n + wordCount(p.text), 0);
+  if (words < 240) problems.push(`It has only ${words} words. Write 250 to 300.`);
+  if (words > 320) problems.push(`It has ${words} words. Cut it to 250 to 300.`);
+  if (essay.paragraphs.length !== 3) problems.push('Use exactly 3 paragraphs.');
+  const banned = [...new Set(essay.paragraphs.map((p) => p.text).join(' ').match(BANNED) ?? [])];
+  if (banned.length) problems.push(`Remove these banned words or phrases and use plain English: ${banned.join(', ')}.`);
+  const longOpeners = essay.paragraphs.filter((p) => wordCount(p.text.split(/(?<=[.!?])\s+/)[0]) > 18).length;
+  if (longOpeners) problems.push('Start each paragraph with a topic sentence under 15 words.');
+  const found = essay.paragraphs.reduce((n, p) => n + p.highlights.length, 0);
+  if (found < 8) problems.push(`Only ${found} vocabulary terms appear word for word in the essay. Give 8 to 12 that do.`);
+  return problems;
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -203,7 +177,7 @@ async function callGeminiResilient(args, models) {
 export async function generateEssay({ apiKey, models, text }) {
   let useSchema = true;
   let best = null;
-  let bestDist = Infinity;
+  let fewest = Infinity;
   let note = '';
   for (let attempt = 0; attempt < 3; attempt++) {
     let raw;
@@ -220,23 +194,19 @@ export async function generateEssay({ apiKey, models, text }) {
     }
     let essay;
     try {
-      essay = parseEssayJson(raw);
+      essay = exactHighlights(parseEssayJson(raw));
     } catch {
       note = 'Your previous reply was not valid JSON. Return ONLY the JSON object, exactly as specified.';
       continue;
     }
-    const words = essay.paragraphs.reduce((n, p) => n + wordCount(p.text), 0);
-    const dist = Math.abs(words - 300);
-    if (dist < bestDist) {
+    const problems = reviewDraft(essay);
+    if (problems.length === 0) return essay;
+    if (problems.length < fewest) {
       best = essay;
-      bestDist = dist;
+      fewest = problems.length;
     }
-    if (words >= 270 && words <= 330) return exactHighlights(essay);
-    note =
-      words < 270
-        ? `Your previous essay had only ${words} words, about ${300 - words} too few. Rewrite it with each of the 3 paragraphs at 90 to 110 words by adding concrete detail, examples and reasoning, for about 300 words total.`
-        : `Your previous essay had ${words} words, about ${words - 300} too many. Tighten it so each of the 3 paragraphs is 90 to 110 words, for about 300 words total.`;
+    note = `Your previous draft broke these rules. Rewrite it and fix them all: ${problems.join(' ')}`;
   }
-  if (best) return exactHighlights(best); // close enough; the client recounts
+  if (best) return best; // closest draft
   throw new HttpError(502, 'The AI did not return a usable essay. Please try again.');
 }

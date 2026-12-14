@@ -65,9 +65,12 @@ export function applyInput(prev: string, nextRaw: string, tokens: TargetToken[])
       }
     } else {
       if (partial.length >= target.length + 8) continue; // stop runaway typing
+      // Em dashes are not on most keyboards: "-" (or "--") types one.
+      if (ch === '-' && partial.endsWith('—') && target[partial.length] !== '-') continue;
+      const typedChar = ch === '-' && target[partial.length] === '—' ? '—' : ch;
       keys++;
-      cur += ch;
-      if (!target.startsWith(partial + ch)) errors++;
+      cur += typedChar;
+      if (!target.startsWith(partial + typedChar)) errors++;
     }
   }
   return { typed: cur, keys, errors, blocked };

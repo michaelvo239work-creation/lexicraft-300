@@ -9,7 +9,7 @@ export function toCsv(rows: (string | number)[][]): string {
 
 export function downloadText(filename: string, text: string, mime = 'text/csv;charset=utf-8') {
   // BOM so Excel opens UTF-8 correctly
-  const blob = new Blob(['﻿', text], { type: mime });
+  const blob = new Blob([mime.startsWith('text/csv') ? '﻿' : '', text], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
