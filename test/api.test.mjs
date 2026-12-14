@@ -46,7 +46,7 @@ describe('/api/extract', () => {
 const TERMS = ['curb costs', 'raise output', 'assess risk', 'narrow the gap', 'rely on data', 'shift demand', 'boost hiring', 'weigh evidence', 'set targets'];
 const filler = (n) => Array(n).fill('word').join(' ');
 const paragraph = (i, extra = '') => `Firms now plan with care. ${TERMS.slice(i * 3, i * 3 + 3).join(' and ')}. ${extra}${filler(75)}.`;
-const vocab = (term) => ({ term, lemma: term, pos: 'collocation', cefr_level: 'C1', source_bank: 'AWL', meaning_vi: 'nghĩa', writing_tip: 'tip', practice_example: 'ex' });
+const vocab = (term, i) => ({ term, lemma: term, pos: i < 2 ? 'verb' : 'collocation', cefr_level: 'C1', source_bank: 'AWL', meaning_vi: 'nghĩa', writing_tip: 'tip', practice_example: 'ex' });
 const draft = ({ extra = '', terms = TERMS } = {}) => ({
   essay: { title: 'T', word_count: 0, target_cefr: 'C1', paragraphs: [0, 1, 2].map((i) => paragraph(i, i === 0 ? extra : '')) },
   source_summary: 's',

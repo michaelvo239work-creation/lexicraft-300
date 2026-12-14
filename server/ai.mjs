@@ -5,7 +5,7 @@ import { fromVocabFormat, isVocabFormat, plain } from '../shared/essaySchema.mjs
 const SYSTEM_PROMPT = `Role: You are an expert American writing coach and applied linguist. Your learner is Vietnamese and wants sharp, clear analytical English (CEFR C1 / IELTS 7.5) plus useful vocabulary to reuse in their own writing.
 
 TASK
-From the user's input (a topic, a data summary or an article), write a concise analytical micro-essay of 250 to 300 words in exactly 3 paragraphs (claim; evidence and nuance; conclusion). Then pick 8 to 12 high-value vocabulary items from it. Paraphrase; do not copy sentences from the source.
+From the user's input (a topic, a data summary or an article), write a concise analytical micro-essay of 250 to 300 words in exactly 3 paragraphs (claim; evidence and nuance; conclusion). LENGTH IS A HARD REQUIREMENT: each paragraph has 85 to 100 words, about 6 sentences. Then pick 8 to 12 high-value vocabulary items from it. Paraphrase; do not copy sentences from the source.
 
 CLARITY COMES FIRST
 Write plainly. A reader should understand every sentence on the first read. Never try to sound impressive.
@@ -28,6 +28,7 @@ STRUCTURE AND AMERICAN PUNCTUATION
 - Straight quotes only. No bullet points, markdown, ellipses or line breaks inside a paragraph. The learner types this text by hand.
 
 VOCABULARY BANK (8 to 12 items, spread over all 3 paragraphs, not overlapping)
+Mix the kinds: at least 3 single verbs, at least 2 single nouns, at least 3 collocations.
 - "term": copied character for character from the essay (same case and ending), 1 to 5 words.
 - "lemma": base dictionary form, e.g. "curb", "offset costs".
 - "pos": verb | noun | collocation | transition.
@@ -142,6 +143,8 @@ export function reviewDraft(essay) {
   if (longOpeners) problems.push('Start each paragraph with a topic sentence under 15 words.');
   const found = essay.paragraphs.reduce((n, p) => n + p.highlights.length, 0);
   if (found < 8) problems.push(`Only ${found} vocabulary terms appear word for word in the essay. Give 8 to 12 that do.`);
+  const verbs = essay.paragraphs.flatMap((p) => p.highlights).filter((h) => h.category === 'verb').length;
+  if (verbs < 2) problems.push('The vocabulary bank needs at least 3 single strong verbs with pos "verb".');
   return problems;
 }
 
@@ -177,7 +180,7 @@ async function callGeminiResilient(args, models) {
 export async function generateEssay({ apiKey, models, text }) {
   let useSchema = true;
   let best = null;
-  let fewest = Infinity;
+  let bestScore = Infinity;
   let note = '';
   for (let attempt = 0; attempt < 3; attempt++) {
     let raw;
@@ -201,9 +204,12 @@ export async function generateEssay({ apiKey, models, text }) {
     }
     const problems = reviewDraft(essay);
     if (problems.length === 0) return essay;
-    if (problems.length < fewest) {
+    // Fewest broken rules wins; between equals, the draft closest to the target length.
+    const words = essay.paragraphs.reduce((n, p) => n + wordCount(p.text), 0);
+    const score = problems.length * 1000 + Math.abs(words - 275);
+    if (score < bestScore) {
       best = essay;
-      fewest = problems.length;
+      bestScore = score;
     }
     note = `Your previous draft broke these rules. Rewrite it and fix them all: ${problems.join(' ')}`;
   }
