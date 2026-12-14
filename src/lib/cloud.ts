@@ -8,7 +8,8 @@ const SYNC_KEY = 'lexicraft300.sync.v1';
 const CUSTOM_FLAG = 'lexicraft300.sync.custom';
 export const MIN_KEY_LENGTH = 8;
 
-const randomKey = () => crypto.randomUUID() + crypto.randomUUID().replace(/-/g, '');
+// getRandomValues rather than randomUUID: it also exists in older phone browsers.
+const randomKey = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, '0')).join('');
 
 export function getSyncKey(): string {
   try {
@@ -42,6 +43,38 @@ export function setSyncKey(key: string, custom: boolean): void {
 }
 
 export const newSyncKey = randomKey;
+
+const ACCOUNT = 'lexicraft300.account';
+
+/** Name of the signed-in account, or '' when this device only has its own sync key. */
+export function getAccount(): string {
+  try {
+    return localStorage.getItem(ACCOUNT) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function setAccount(name: string): void {
+  try {
+    localStorage.setItem(ACCOUNT, name);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/** Log in (or create the account) and get the sync key that account uses on every device. */
+export async function authenticate(action: 'login' | 'register', username: string, password: string): Promise<{ username: string; syncKey: string }> {
+  let res: Response;
+  try {
+    res = await fetch(`/api/auth/${action}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username, password }) });
+  } catch {
+    throw new Error('Could not reach the server.');
+  }
+  const body = (await res.json().catch(() => null)) as { username?: string; syncKey?: string; error?: string } | null;
+  if (!res.ok || !body?.syncKey || !body.username) throw new Error(body?.error || `Request failed (${res.status})`);
+  return { username: body.username, syncKey: body.syncKey };
+}
 
 async function call(path: string, init: RequestInit = {}): Promise<Response | null> {
   const key = getSyncKey();

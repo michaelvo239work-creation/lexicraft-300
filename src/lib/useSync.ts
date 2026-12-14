@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppData } from '../types';
 import { mergeState } from '../../shared/merge.mjs';
 import { getApiStatus } from './api';
-import { getSyncKey, hasCustomKey, pullState, pushState, setSyncKey } from './cloud';
-import { cleanData, emptyData, loadData, saveData } from './storage';
+import { authenticate, getAccount, getSyncKey, hasCustomKey, newSyncKey, pullState, pushState, setAccount, setSyncKey } from './cloud';
+import { cleanData, emptyData, forgetOldCopies, loadData, saveData } from './storage';
 
 export type SyncStatus = 'off' | 'syncing' | 'synced' | 'error';
 
@@ -36,6 +36,7 @@ export function useSync() {
   const [data, setData] = useState<AppData>(() => loadData());
   const [status, setStatus] = useState<SyncStatus>('off');
   const [key, setKeyState] = useState(() => getSyncKey());
+  const [account, setAccountState] = useState(() => getAccount());
   const dataRef = useRef(data);
   const version = useRef(0);
   const cloud = useRef<boolean | null>(null);
@@ -126,6 +127,26 @@ export function useSync() {
     [apply, sync],
   );
 
+  const signIn = useCallback(
+    async (action: 'login' | 'register', username: string, password: string, bringLocal: boolean) => {
+      const result = await authenticate(action, username, password);
+      await changeKey(result.syncKey, bringLocal);
+      setAccount(result.username);
+      setAccountState(result.username);
+    },
+    [changeKey],
+  );
+
+  /** Leaves nothing of the account on this device. Refused while there are unsent changes. */
+  const signOut = useCallback(async () => {
+    await sync();
+    if (read(DIRTY) === '1') throw new Error('Some changes are not saved to the account yet. Go online and try again.');
+    await changeKey(newSyncKey(), false);
+    forgetOldCopies();
+    setAccount('');
+    setAccountState('');
+  }, [changeKey, sync]);
+
   useEffect(() => {
     void sync();
     const wake = () => document.visibilityState === 'visible' && void sync();
@@ -140,5 +161,5 @@ export function useSync() {
     };
   }, [sync]);
 
-  return { data, change, status, syncKey: key, changeKey };
+  return { data, change, status, syncKey: key, account, changeKey, signIn, signOut };
 }

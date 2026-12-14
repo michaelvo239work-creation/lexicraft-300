@@ -3,6 +3,7 @@
  * (server/api.mjs) and the Cloudflare Worker (worker/index.mjs).
  *
  *   GET      /api/health            -> { ai, model, cloud, defaultKey? }
+ *   POST     /api/auth/register|login { username, password } -> { username, syncKey }
  *   GET|POST /api/state?key=        -> { sources, history, deleted }   (Workers KV, merged on write)
  *   GET      /api/feed?url=         -> { items: [{ title, link, date }] }
  *   POST     /api/extract  { url }  -> { text }
@@ -16,6 +17,7 @@ import { MAX_SOURCE_CHARS, extractFromUrl } from './extract.mjs';
 import { fetchFeed } from './feed.mjs';
 import { generateEssay } from './ai.mjs';
 import { handleProgress, handleState } from './state.mjs';
+import { handleAuth } from './auth.mjs';
 
 /**
  * @param {Request} request
@@ -42,6 +44,7 @@ export async function handleApi(request, env = {}) {
       });
     }
 
+    if (path === '/api/auth/register' || path === '/api/auth/login') return await handleAuth(request, path, env);
     if (path === '/api/state') return await handleState(request, env);
     if (path === '/api/progress/verbs') return await handleProgress(request, env);
 

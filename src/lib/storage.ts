@@ -66,6 +66,16 @@ export function saveData(data: AppData): void {
   }
 }
 
+/** Older copies kept in this browser, cleared on log out. */
+export function forgetOldCopies(): void {
+  try {
+    localStorage.removeItem(OLD_HISTORY_KEY);
+    localStorage.removeItem(KEY + '.corrupt');
+  } catch {
+    /* ignore */
+  }
+}
+
 /* ---------------- history ---------------- */
 
 const blankRecord = (essay: Essay, source: Source, now: string, topic?: string): SessionRecord => ({

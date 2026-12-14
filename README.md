@@ -44,11 +44,16 @@ in Workers KV (binding `LEXICRAFT_KV`); irregular-verb quiz progress stays in D1
 
 Manual deploy: `npx wrangler login`, `npm run deploy`, `npx wrangler secret put GEMINI_API_KEY`.
 
-## Sync
+## Accounts and sync
 
-Open **Sync Key** in the top bar, copy the key, and enter it on your other device. Each browser starts with its own
-random key. The server stores only a SHA-256 hash of it. Anyone holding a key can read and change that data;
-there are no accounts.
+Click **Log in** in the top bar, type a name and password and choose **Create account** once; on every other device
+use **Log in** with the same pair. Logging out clears that device.
+
+- Passwords are stored in D1 only as a salted hash. Five wrong passwords lock the account for 15 minutes (devices
+  already logged in keep working). A short password can still be guessed over time, so use a long one if the essays
+  matter to you.
+- Behind an account is a random sync key. Without an account each browser has its own key (**Advanced: sync key**).
+  Anyone holding a key can read and change that data.
 
 - `GET /api/state` returns `{ sources, history, deleted }`; `POST /api/state` merges `{ sources, history, deleted }`
   into what is stored. The key goes in the `x-sync-key` header (the app) or `?key=` (URLs end up in logs, so prefer

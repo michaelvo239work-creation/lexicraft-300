@@ -36,6 +36,7 @@ export default function History({ sessions, onOpen, onDelete, onNew }: Props) {
         <div className="card empty-card">
           <h1 className="h1">Your archive is empty</h1>
           <p className="lead">Every essay you generate is saved here automatically, with its phrases and grammar notes.</p>
+          <p className="muted">Practised on another device? Log in here with the same account.</p>
           <button className="btn primary big" onClick={onNew}>
             Start a session
           </button>

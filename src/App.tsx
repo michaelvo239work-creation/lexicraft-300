@@ -7,7 +7,7 @@ import Workspace, { type Task } from './components/Workspace';
 import History from './components/History';
 import Bank from './components/Bank';
 import VerbQuiz from './components/VerbQuiz';
-import SyncMenu from './components/SyncMenu';
+import AccountMenu from './components/AccountMenu';
 
 type Tab = 'new' | 'practice' | 'history' | 'bank' | 'verbs';
 
@@ -30,7 +30,7 @@ const TABS: { id: Tab; label: string }[] = [
 export default function App() {
   const [tab, setTab] = useState<Tab>('new');
   const [active, setActive] = useState<Active | null>(null);
-  const { data, change, status, syncKey, changeKey } = useSync();
+  const { data, change, status, syncKey, account, changeKey, signIn, signOut } = useSync();
   const { history, sources } = data;
   const completed = history.filter(isCompleted).length;
 
@@ -60,7 +60,7 @@ export default function App() {
           ))}
         </nav>
         <div className="topbar-right">
-          <SyncMenu status={status} syncKey={syncKey} onUseKey={changeKey} />
+          <AccountMenu status={status} syncKey={syncKey} account={account} onUseKey={changeKey} onSignIn={signIn} onSignOut={signOut} />
           <div className="stat-badge" title="Essays typed or rebuilt">
             <strong>{completed}</strong> completed
           </div>
