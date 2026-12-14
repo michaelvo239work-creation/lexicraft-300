@@ -1,18 +1,20 @@
-import type { SessionRecord } from '../types';
-import { normalizeEssay } from './essay';
+import type { AppData } from '../types';
 
 /**
- * Optional cloud history (Cloudflare D1 behind the Worker). localStorage stays the offline cache;
- * when the API has no D1 (local dev) every call quietly does nothing.
- * Records are scoped by a random sync key that lives in this browser; the server stores only its hash.
+ * Talking to the Worker. The sync key is sent as a header (not in the URL, which ends up in logs);
+ * the server also accepts `?key=`. localStorage stays the offline cache.
  */
 const SYNC_KEY = 'lexicraft300.sync.v1';
+const CUSTOM_FLAG = 'lexicraft300.sync.custom';
+export const MIN_KEY_LENGTH = 8;
+
+const randomKey = () => crypto.randomUUID() + crypto.randomUUID().replace(/-/g, '');
 
 export function getSyncKey(): string {
   try {
     let k = localStorage.getItem(SYNC_KEY);
-    if (!k || k.length < 32) {
-      k = crypto.randomUUID() + crypto.randomUUID().replace(/-/g, '');
+    if (!k || k.length < MIN_KEY_LENGTH) {
+      k = randomKey();
       localStorage.setItem(SYNC_KEY, k);
     }
     return k;
@@ -20,6 +22,26 @@ export function getSyncKey(): string {
     return '';
   }
 }
+
+/** True once the learner typed a key themselves (a server default must not override it). */
+export function hasCustomKey(): boolean {
+  try {
+    return localStorage.getItem(CUSTOM_FLAG) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setSyncKey(key: string, custom: boolean): void {
+  try {
+    localStorage.setItem(SYNC_KEY, key);
+    if (custom) localStorage.setItem(CUSTOM_FLAG, '1');
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+export const newSyncKey = randomKey;
 
 async function call(path: string, init: RequestInit = {}): Promise<Response | null> {
   const key = getSyncKey();
@@ -35,41 +57,18 @@ async function call(path: string, init: RequestInit = {}): Promise<Response | nu
   }
 }
 
-export async function fetchRemoteHistory(): Promise<SessionRecord[] | null> {
-  const res = await call('/api/history');
+async function readState(res: Response | null): Promise<AppData | null> {
   if (!res) return null;
-  const { records } = (await res.json().catch(() => ({ records: null }))) as { records: unknown };
-  if (!Array.isArray(records)) return null;
-  const out: SessionRecord[] = [];
-  for (const r of records) {
-    try {
-      out.push({ ...(r as SessionRecord), essay: normalizeEssay((r as SessionRecord).essay) });
-    } catch {
-      /* skip unreadable record */
-    }
-  }
-  return out;
+  const body = (await res.json().catch(() => null)) as AppData | null;
+  return body && Array.isArray(body.sources) && Array.isArray(body.history) ? body : null;
 }
 
-export const pushRecord = async (r: SessionRecord): Promise<boolean> =>
-  (await call(`/api/history/${encodeURIComponent(r.id)}`, { method: 'PUT', body: JSON.stringify({ record: r }) })) !== null;
+export const pullState = async () => readState(await call('/api/state'));
 
-export const deleteRecord = async (id: string): Promise<boolean> =>
-  (await call(`/api/history/${encodeURIComponent(id)}`, { method: 'DELETE' })) !== null;
+/** Sends this device's copy; the server merges it and returns the result. */
+export const pushState = async (data: AppData) => readState(await call('/api/state', { method: 'POST', body: JSON.stringify(data) }));
 
-const stamp = (r: SessionRecord) => r.updatedAt ?? r.date;
-
-/** Union by id; the record changed most recently wins. */
-export function mergeHistory(local: SessionRecord[], remote: SessionRecord[]): SessionRecord[] {
-  const map = new Map<string, SessionRecord>();
-  for (const r of [...remote, ...local]) {
-    const cur = map.get(r.id);
-    if (!cur || stamp(r) > stamp(cur)) map.set(r.id, r);
-  }
-  return [...map.values()].sort((a, b) => (a.date < b.date ? 1 : -1));
-}
-
-/** Small per-user progress blobs (irregular-verb stats). Null when there is no cloud. */
+/** Irregular-verb stats. Null when there is no cloud. */
 export async function fetchProgress<T>(key: string): Promise<T | null> {
   const res = await call(`/api/progress/${key}`);
   if (!res) return null;

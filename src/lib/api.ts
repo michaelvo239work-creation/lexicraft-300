@@ -1,6 +1,31 @@
 import type { Essay } from '../types';
 import { normalizeEssay } from './essay';
 
+export interface ApiStatus {
+  ai: boolean;
+  model: string;
+  cloud?: boolean;
+  defaultKey?: string;
+}
+
+export interface FeedItem {
+  title: string;
+  link: string;
+  date: string;
+}
+
+export async function fetchFeed(url: string): Promise<FeedItem[]> {
+  let res: Response;
+  try {
+    res = await fetch(`/api/feed?url=${encodeURIComponent(url)}`);
+  } catch {
+    throw new Error('Could not reach the API.');
+  }
+  const data = (await res.json().catch(() => null)) as { items?: FeedItem[]; error?: string } | null;
+  if (!res.ok || !data?.items) throw new Error(data?.error || `Request failed (${res.status})`);
+  return data.items;
+}
+
 async function post<T>(path: string, body: unknown): Promise<T> {
   let res: Response;
   try {
@@ -22,7 +47,7 @@ async function post<T>(path: string, body: unknown): Promise<T> {
   return data as T;
 }
 
-export async function getApiStatus(): Promise<{ ai: boolean; model: string; cloud?: boolean } | null> {
+export async function getApiStatus(): Promise<ApiStatus | null> {
   try {
     const res = await fetch('/api/health');
     if (!res.ok) return null;
@@ -32,14 +57,14 @@ export async function getApiStatus(): Promise<{ ai: boolean; model: string; clou
   }
 }
 
-/** Stage 1: fetch clean article text for a URL (via r.jina.ai on the server). */
+/** Stage 1: fetch clean article text for a URL (r.jina.ai, then a direct fetch, on the server). */
 export async function extractFromUrl(url: string): Promise<string> {
   const { text } = await post<{ text: string }>('/api/extract', { url });
   return text;
 }
 
 /** Stage 2: turn source text into a structured 300-word essay. */
-export async function generateEssay(text: string): Promise<Essay> {
-  const { essay } = await post<{ essay: unknown }>('/api/generate', { text });
+export async function generateEssay(text: string, sourceUrl = ''): Promise<Essay> {
+  const { essay } = await post<{ essay: unknown }>('/api/generate', { text, sourceUrl });
   return normalizeEssay(essay);
 }

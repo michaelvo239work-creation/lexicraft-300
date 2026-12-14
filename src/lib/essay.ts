@@ -1,4 +1,4 @@
-import type { Category, Essay, Highlight } from '../types';
+import type { Category, Essay, GrammarStructure, Highlight } from '../types';
 
 /* ------------------------------------------------------------------ */
 /* Text normalisation                                                  */
@@ -60,6 +60,19 @@ function locate(text: string, phrase: string, used: [number, number][]): { start
   return null;
 }
 
+function normGrammar(raw: unknown): GrammarStructure[] {
+  if (!Array.isArray(raw)) return [];
+  return (raw as Record<string, unknown>[])
+    .map((g) => ({
+      pattern: String(g?.pattern ?? '').trim(),
+      example_from_essay: normText(String(g?.example_from_essay ?? '')),
+      explanation: String(g?.explanation ?? '').trim(),
+      how_to_use: String(g?.how_to_use ?? '').trim(),
+    }))
+    .filter((g) => g.pattern && g.explanation)
+    .slice(0, 6);
+}
+
 /** Validate + repair AI (or stored) essay JSON. Drops highlights that cannot be located. */
 export function normalizeEssay(raw: unknown): Essay {
   const r = raw as Record<string, unknown> | null;
@@ -85,7 +98,7 @@ export function normalizeEssay(raw: unknown): Essay {
           usage_tip: String(h?.usage_tip ?? '').trim(),
         });
       }
-      return { paragraph_index: i, text, highlights };
+      return { index: i, text, highlights };
     })
     .filter((p) => p.text.length > 0);
   if (paragraphs.length === 0) throw new Error('Essay JSON has only empty paragraphs.');
@@ -93,7 +106,10 @@ export function normalizeEssay(raw: unknown): Essay {
     title: String(r.title ?? 'Untitled essay').trim() || 'Untitled essay',
     source_summary: String(r.source_summary ?? '').trim(),
     word_count: paragraphs.reduce((n, p) => n + countWords(p.text), 0),
+    source_url: String(r.source_url ?? '').trim(),
+    created_at: String(r.created_at ?? ''),
     paragraphs,
+    grammar_structures: normGrammar(r.grammar_structures),
   };
 }
 

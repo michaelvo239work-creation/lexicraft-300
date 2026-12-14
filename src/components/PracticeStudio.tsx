@@ -5,7 +5,6 @@ import { prepareEssay } from '../lib/essay';
 import { applyInput, isComplete, parseTyped } from '../lib/typing';
 import EssayView from './EssayView';
 import TypingBox from './TypingBox';
-import ClozeQuiz from './ClozeQuiz';
 import CompletionModal from './CompletionModal';
 
 interface Props {
@@ -13,7 +12,7 @@ interface Props {
   source: Source;
   initialMode: Mode;
   onComplete: (result: SessionResult) => void;
-  onClozeResult: (score: number, total: number) => void;
+  onReview: () => void;
   onHistory: () => void;
   onNew: () => void;
 }
@@ -21,15 +20,14 @@ interface Props {
 const MODES: { id: Mode; label: string; hint: string }[] = [
   { id: 'shadow', label: 'Shadow', hint: 'Copy word-by-word with the essay in view' },
   { id: 'ghost', label: 'Ghost', hint: 'The sentence you are typing blurs: recall it' },
-  { id: 'cloze', label: 'Cloze quiz', hint: 'Fill in the hidden collocations' },
 ];
 
-export default function PracticeStudio({ essay, source, initialMode, onComplete, onClozeResult, onHistory, onNew }: Props) {
+export default function PracticeStudio({ essay, source, initialMode, onComplete, onReview, onHistory, onNew }: Props) {
   const prepared = useMemo(() => prepareEssay(essay), [essay]);
   const { tokens, highlights } = prepared;
   const N = tokens.length;
 
-  const [mode, setMode] = useState<Mode>(initialMode);
+  const [mode, setMode] = useState<Mode>(initialMode === 'ghost' ? 'ghost' : 'shadow');
   const [typed, setTyped] = useState('');
   const [keys, setKeys] = useState(0);
   const [errs, setErrs] = useState(0);
@@ -120,33 +118,25 @@ export default function PracticeStudio({ essay, source, initialMode, onComplete,
   const pct = N === 0 ? 0 : Math.round((cursor / N) * 100);
 
   return (
-    <div className="studio">
-      <div className="studio-head">
-        <div>
-          <h1 className="studio-title">{essay.title}</h1>
-          {essay.source_summary && <p className="studio-sub">{essay.source_summary}</p>}
-        </div>
-        <div className="studio-controls">
-          <div className="seg-toggle" role="tablist" aria-label="Practice mode">
-            {MODES.map((m) => (
-              <button
-                key={m.id}
-                role="tab"
-                aria-selected={mode === m.id}
-                className={mode === m.id ? 'on' : ''}
-                title={m.hint}
-                onClick={() => switchMode(m.id)}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
-          {mode !== 'cloze' && (
-            <button className="btn ghost" onClick={restart}>
-              Restart
+    <div className="typing-studio">
+      <div className="studio-controls">
+        <div className="seg-toggle" role="tablist" aria-label="Typing mode">
+          {MODES.map((m) => (
+            <button
+              key={m.id}
+              role="tab"
+              aria-selected={mode === m.id}
+              className={mode === m.id ? 'on' : ''}
+              title={m.hint}
+              onClick={() => switchMode(m.id)}
+            >
+              {m.label}
             </button>
-          )}
+          ))}
         </div>
+        <button className="btn ghost" onClick={restart}>
+          Restart
+        </button>
       </div>
 
       <div className="legend">
@@ -158,10 +148,7 @@ export default function PracticeStudio({ essay, source, initialMode, onComplete,
         <span className="legend-note">Hover or click a highlighted phrase for its meaning.</span>
       </div>
 
-      {mode === 'cloze' ? (
-        <ClozeQuiz essay={essay} onResult={onClozeResult} />
-      ) : (
-        <>
+      <>
           <div className="split">
             <section className="pane essay-pane" aria-label="Annotated essay">
               <div className="pane-label">
@@ -231,8 +218,7 @@ export default function PracticeStudio({ essay, source, initialMode, onComplete,
               </button>
             )}
           </footer>
-        </>
-      )}
+      </>
 
       {modalOpen && result && (
         <CompletionModal
@@ -244,7 +230,7 @@ export default function PracticeStudio({ essay, source, initialMode, onComplete,
           onAgain={restart}
           onCloze={() => {
             setModalOpen(false);
-            switchMode('cloze');
+            onReview();
           }}
           onHistory={onHistory}
           onNew={onNew}

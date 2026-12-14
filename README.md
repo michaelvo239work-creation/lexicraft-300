@@ -1,7 +1,8 @@
 # LexiCraft 300
 
-Micro-essay shadowing and collocation trainer. Paste an article URL or text, get a ~300-word essay with
-tagged idioms / collocations / syntactic frames, then type it out word-for-word to build writing muscle memory.
+Micro-essay learning and practice. Pick a saved source (link or RSS feed) or paste a URL or text, get a
+280-320 word analytical essay with tagged idioms / collocations / syntactic frames and grammar notes, then
+type it, rebuild it from blocks, or quiz yourself on it. Essays and sources sync across devices.
 
 ## Run locally
 
@@ -22,54 +23,70 @@ npm.cmd run dev
 ```
 
 "Load Sample Essay" works without any key. Changing `.env` needs a dev-server restart.
-Locally, history lives in `localStorage` only; the cloud sync below needs the Worker.
+With `npm run dev`, data lives in `localStorage` only; cloud sync needs the Worker (`npm run cf:dev` simulates it).
+`npm test` runs the unit tests (CI runs them before each deploy).
 
-## Deploy to Cloudflare (Worker + D1)
+## Deploy to Cloudflare (Worker + KV + D1)
 
-One Worker serves the built site (static assets) and the API (`/api/*`). Practice history is stored in a
-Cloudflare D1 database, so it survives clearing the browser and follows you across devices.
+One Worker serves the built site (static assets) and the API (`/api/*`). Sources and essay history are stored
+in Workers KV (binding `LEXICRAFT_KV`); irregular-verb quiz progress stays in D1 (binding `DB`).
 
 **One-time setup**
 
 1. Cloudflare dashboard > *My Profile > API Tokens > Create Token* > template **Edit Cloudflare Workers**, and add
-   permission **Account > D1 > Edit**. Copy the token. Your Account ID is on the dashboard sidebar / Workers overview.
-2. GitHub repo > *Settings > Secrets and variables > Actions > New repository secret*, add:
-   - `CLOUDFLARE_API_TOKEN`
-   - `CLOUDFLARE_ACCOUNT_ID`
-   - `GEMINI_API_KEY`
-3. Push to `main` (or run the *Deploy to Cloudflare* workflow by hand). The workflow builds, deploys the Worker,
-   sets `GEMINI_API_KEY` as a Worker secret and auto-creates the `lexicraft-300` D1 database on first deploy.
+   permission **Account > D1 > Edit** (the template already includes Workers KV Storage). Your Account ID is on the
+   Workers overview.
+2. GitHub repo > *Settings > Secrets and variables > Actions > New repository secret*, add
+   `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `GEMINI_API_KEY`.
+3. Push to `main` (or run the *Deploy to Cloudflare* workflow by hand). The workflow tests, builds and deploys,
+   sets `GEMINI_API_KEY` as a Worker secret, and creates the KV namespace and D1 database on first deploy.
    The URL is `https://lexicraft-300.<your-subdomain>.workers.dev`.
 
-Manual deploy from your machine: `npx wrangler login`, then `npm run deploy`, and
-`npx wrangler secret put GEMINI_API_KEY`. Test the Worker locally (with a simulated D1) using `npm run cf:dev`.
+Manual deploy: `npx wrangler login`, `npm run deploy`, `npx wrangler secret put GEMINI_API_KEY`.
 
-**Cloud history:** every generated essay is saved immediately (0 attempts), then updated by typing results and the cloze score; a badge in the top bar shows the sync state and failed saves retry automatically. Each browser generates a random sync key (kept in `localStorage`) and sends it with every
-history request; the server stores only its SHA-256 hash. Anyone holding that key can read that history, and there
-are no accounts. History merges by essay id (newer wins); an essay deleted on one device can reappear from another.
+## Sync
+
+Open **Sync Key** in the top bar, copy the key, and enter it on your other device. Each browser starts with its own
+random key. The server stores only a SHA-256 hash of it. Anyone holding a key can read and change that data;
+there are no accounts.
+
+- `GET /api/state` returns `{ sources, history, deleted }`; `POST /api/state` merges `{ sources, history, deleted }`
+  into what is stored. The key goes in the `x-sync-key` header (the app) or `?key=` (URLs end up in logs, so prefer
+  the header).
+- Merging is per item: newest wins, best scores are kept, deletions stay deleted.
+- KV is eventually consistent: another device can lag by about a minute.
+- History saved in D1 by the previous version is picked up automatically on first sync with the same key.
+- Optional `DEFAULT_SYNC_KEY` secret (`npx wrangler secret put DEFAULT_SYNC_KEY`) pre-fills every visitor's key.
+  **On a public URL this gives everyone who visits read and write access to your history.** Only set it if the
+  Worker is behind Cloudflare Access.
 
 **Protect the Gemini quota:** a public `workers.dev` URL lets anyone call `/api/generate` with your key. Put the
 Worker behind Cloudflare Access (Zero Trust, free for up to 50 users) or keep the URL private.
 
+## Sources
+
+Defaults: World Bank Open Data Blog, IMF Blogs, Our World in Data, OECD Blogs, Pew Research Center. Add, edit and
+categorize your own under *New Session > Manage sources*. Pages are read through r.jina.ai, then directly.
+IMF usually refuses automated readers and OECD sometimes shows a CAPTCHA; paywalled sites (NYT, WSJ, The
+Economist) generally block scraping too. In those cases paste the article text.
+
 ## What's in it
 
-- **Irregular Verbs** tab: tap-to-answer quiz (no typing, built for phones) on the 116 verbs of the Cambridge English irregular verb list. Fill the gap in a sentence or pick the form, past simple / past participle / mixed, 10-50 questions. Verbs you miss come up more often, there is a "my weak verbs" mode, and progress syncs to D1 (`/api/progress/verbs`). Verb data: `src/lib/verbs.ts`.
-
-- **New Session**: URL or raw text, loading stages ("Extracting source text..." then "Crafting 300-word essay & tagging collocations..."), sample essay.
-- **Practice Studio**: annotated essay (amber = idioms/phrasal verbs, sky = collocations, emerald = syntactic frames) with hover/click popovers.
-  - *Shadow*: word-by-word check; a wrong word turns red and the space is refused; live Meaning Bar for the phrase you've reached.
-  - *Ghost*: the sentence you're typing blurs at its first letter; Peek reveals it (counted).
-  - *Cloze quiz*: every highlighted phrase hidden, with clues and first-letter hints.
-  - Live words / accuracy / WPM; completion modal; auto-save.
-- **History Archive**: saved essays (re-practising updates the same record, keeps best WPM/accuracy), plus a searchable, filterable **Collocation Bank** with CSV export.
+- **New Session**: saved source (feeds list the latest 8 articles) or pasted URL / raw text.
+- **Practice Studio**, with a task switcher and a collapsible vocabulary and grammar reference:
+  - *Typing Studio*: Shadow (word-by-word check with a live Meaning Bar) or Ghost (the active sentence blurs; Peek).
+  - *Sentence Assembly*: rebuild each sentence from 5-8 blocks, highlighted phrases kept whole; Hard mode adds
+    preposition / collocation traps. No extra AI call.
+  - *Vocab & Grammar*: study sheet and cloze self-test.
+- **History Archive**: search and filter by topic, date, source and completion; replay any task.
+- **Collocation & Grammar Bank**: everything learned, searchable, CSV export.
+- **Irregular Verbs**: tap-to-answer quiz on the 116 verbs of the Cambridge English list.
 
 ## Architecture
 
-- `src/lib/essay.ts`: normalises AI output (drops/repairs highlights that aren't exact substrings), tokenises into words/sentences/render segments.
-- `src/lib/typing.ts`: pure typing engine (the single source of truth is the typed string).
-- `src/lib/storage.ts`: history in `localStorage` (corrupt data is backed up, never silently overwritten). `src/lib/cloud.ts`: optional D1 sync via the API.
-- `server/core.mjs`: dependency-free, web-standard API (`Request` -> `Response`):
-  `GET /api/health`, `POST /api/extract` (r.jina.ai), `POST /api/generate` (Gemini default `gemini-3.5-flash-lite`, override with `GEMINI_MODEL`; JSON schema output, retries for bad JSON / word count), `GET/PUT/DELETE /api/history` and `GET /api/vocabulary` (D1: `sessions` = one row per essay, `vocabulary` = one row per tagged phrase).
-  URL import fetches the page directly (browser-like request, built-in HTML-to-text) and only falls back to r.jina.ai (optional `JINA_API_KEY` secret) if the site refuses.
-  `server/api.mjs` mounts it into Vite (dev and `vite preview`); `worker/index.mjs` runs it on Cloudflare.
-  The API key is read server-side only and never reaches the browser.
+- `server/core.mjs` routes the API (`Request` -> `Response`): `extract.mjs`, `feed.mjs`, `ai.mjs` (Gemini, JSON
+  schema output, retries and model fallback), `state.mjs`. `server/api.mjs` mounts it into Vite;
+  `worker/index.mjs` runs it on Cloudflare. The API key never reaches the browser.
+- `shared/`: default sources and merge rules used by both server and browser.
+- `src/lib/`: `storage.ts` (local data), `useSync.ts` (cloud sync), `essay.ts` (normalises AI output),
+  `typing.ts` (typing engine), `chunks.ts` (assembly game), `bank.ts`.

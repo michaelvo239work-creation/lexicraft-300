@@ -1,11 +1,11 @@
 /**
  * Node adapter: mounts the web-standard API core (server/core.mjs) as Vite middleware for both
  * `vite` and `vite preview`. In production the same core runs in the Cloudflare Worker.
- * Locally there is no D1, so /api/history answers 501 and the app stays on localStorage.
+ * Under `npm run dev` there is no KV or D1, so the app stays on localStorage (`npm run cf:dev` simulates both).
  */
 import { handleApi } from './core.mjs';
 
-const MAX_BODY_BYTES = 400_000;
+const MAX_BODY_BYTES = 10_000_000; // per-route limits are enforced in core.mjs
 
 function readBody(req) {
   return new Promise((resolve, reject) => {

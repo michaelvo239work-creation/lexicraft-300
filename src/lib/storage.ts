@@ -1,11 +1,19 @@
-import type { Essay, SessionRecord, SessionResult, Source } from '../types';
+import type { AppData, ConfiguredSource, Essay, SessionRecord, SessionResult, Source } from '../types';
+import { DEFAULT_SOURCES } from '../../shared/defaultSources.mjs';
 import { normalizeEssay } from './essay';
 
 /**
- * History persistence. Everything lives in localStorage so nothing is ever lost offline.
- * `src/lib/cloud.ts` mirrors it to Cloudflare D1 when the API has a database.
+ * The local copy of everything (sources + history). Changes are plain functions on `AppData`;
+ * `useSync` persists the result here and mirrors it to the Worker (Workers KV).
  */
-const KEY = 'lexicraft300.history.v1';
+const KEY = 'lexicraft300.state.v2';
+const OLD_HISTORY_KEY = 'lexicraft300.history.v1';
+
+export const emptyData = (): AppData => ({
+  sources: DEFAULT_SOURCES.map((s) => ({ ...s })),
+  history: [],
+  deleted: { sources: {}, history: {} },
+});
 
 export function essayId(essay: Essay): string {
   const s = essay.paragraphs.map((p) => p.text).join('\n');
@@ -14,22 +22,31 @@ export function essayId(essay: Essay): string {
   return 'e' + (h >>> 0).toString(36);
 }
 
-export function loadHistory(): SessionRecord[] {
+/** Repair records coming from storage or the server; unreadable ones are skipped. */
+export function cleanData(raw: Partial<AppData> | null | undefined): AppData {
+  const history: SessionRecord[] = [];
+  for (const r of Array.isArray(raw?.history) ? raw.history : []) {
+    try {
+      history.push({ ...r, essay: normalizeEssay(r.essay) });
+    } catch {
+      /* skip unreadable record */
+    }
+  }
+  return {
+    sources: Array.isArray(raw?.sources) ? raw.sources.filter((s) => s && s.id && s.url) : emptyData().sources,
+    history,
+    deleted: { sources: { ...raw?.deleted?.sources }, history: { ...raw?.deleted?.history } },
+  };
+}
+
+export function loadData(): AppData {
   let raw: string | null = null;
   try {
     raw = localStorage.getItem(KEY);
-    if (!raw) return [];
-    const arr = JSON.parse(raw);
-    if (!Array.isArray(arr)) throw new Error('not an array');
-    const out: SessionRecord[] = [];
-    for (const r of arr) {
-      try {
-        out.push({ ...r, essay: normalizeEssay(r.essay) });
-      } catch {
-        /* skip unreadable record */
-      }
-    }
-    return out;
+    if (raw) return cleanData(JSON.parse(raw));
+    // First run of this version: bring over the history saved by the previous one.
+    raw = localStorage.getItem(OLD_HISTORY_KEY);
+    return { ...emptyData(), history: raw ? cleanData({ history: JSON.parse(raw) }).history : [] };
   } catch {
     // Keep a copy of anything we could not parse instead of silently overwriting it.
     try {
@@ -37,79 +54,105 @@ export function loadHistory(): SessionRecord[] {
     } catch {
       /* ignore */
     }
-    return [];
+    return emptyData();
   }
 }
 
-export function saveHistory(list: SessionRecord[]): void {
+export function saveData(data: AppData): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(list));
+    localStorage.setItem(KEY, JSON.stringify(data));
   } catch {
     /* storage full or unavailable: keep working in memory */
   }
 }
 
-/** Add a completed session, or update the existing record if this essay was practised before. */
-export function recordCompletion(
-  list: SessionRecord[],
-  essay: Essay,
-  source: Source,
-  result: SessionResult,
-): SessionRecord[] {
+/* ---------------- history ---------------- */
+
+const blankRecord = (essay: Essay, source: Source, now: string, topic?: string): SessionRecord => ({
+  id: essayId(essay),
+  date: now,
+  updatedAt: now,
+  essay,
+  source,
+  topic,
+  wpm: 0,
+  accuracy: 0,
+  bestWpm: 0,
+  bestAccuracy: 0,
+  attempts: 0,
+  mode: 'shadow',
+  durationSec: 0,
+  peeks: 0,
+});
+
+/** Save a freshly generated essay straight away (0 attempts), so nothing is lost before the first practice run. */
+export function recordGenerated(data: AppData, essay: Essay, source: Source, topic?: string): AppData {
+  const id = essayId(essay);
+  if (data.history.some((r) => r.id === id)) return data;
+  return { ...data, history: [blankRecord(essay, source, new Date().toISOString(), topic), ...data.history] };
+}
+
+function update(data: AppData, essay: Essay, source: Source, change: (r: SessionRecord, now: string) => Partial<SessionRecord>): AppData {
+  const base = recordGenerated(data, essay, source);
   const id = essayId(essay);
   const now = new Date().toISOString();
-  const prev = list.find((r) => r.id === id);
-  const rec: SessionRecord = {
-    id,
+  // Same essay saved before grammar notes existed: take the richer copy.
+  const richer = (r: SessionRecord) => (!r.essay.grammar_structures.length && essay.grammar_structures.length ? essay : r.essay);
+  return { ...base, history: base.history.map((r) => (r.id === id ? { ...r, essay: richer(r), ...change(r, now), updatedAt: now } : r)) };
+}
+
+export function recordCompletion(data: AppData, essay: Essay, source: Source, result: SessionResult): AppData {
+  const next = update(data, essay, source, (prev, now) => ({
     date: now,
-    essay,
-    source: prev?.source ?? source,
     wpm: result.wpm,
     accuracy: result.accuracy,
-    bestWpm: Math.max(prev?.bestWpm ?? 0, result.wpm),
-    bestAccuracy: Math.max(prev?.bestAccuracy ?? 0, result.accuracy),
-    attempts: (prev?.attempts ?? 0) + 1,
+    bestWpm: Math.max(prev.bestWpm, result.wpm),
+    bestAccuracy: Math.max(prev.bestAccuracy, result.accuracy),
+    attempts: prev.attempts + 1,
     mode: result.mode,
     durationSec: result.durationSec,
     peeks: result.peeks,
-    cloze: prev?.cloze,
-    updatedAt: now,
-  };
-  return [rec, ...list.filter((r) => r.id !== id)];
+  }));
+  next.history.sort((a, b) => b.date.localeCompare(a.date));
+  return next;
 }
 
-/** Save a freshly generated essay straight away (0 attempts), so nothing is lost before the first practice run. */
-export function recordGenerated(list: SessionRecord[], essay: Essay, source: Source): SessionRecord[] {
-  const id = essayId(essay);
-  if (list.some((r) => r.id === id)) return list;
-  const now = new Date().toISOString();
-  const rec: SessionRecord = {
-    id,
-    date: now,
-    updatedAt: now,
-    essay,
-    source,
-    wpm: 0,
-    accuracy: 0,
-    bestWpm: 0,
-    bestAccuracy: 0,
-    attempts: 0,
-    mode: 'shadow',
-    durationSec: 0,
-    peeks: 0,
+export const recordCloze = (data: AppData, essay: Essay, source: Source, score: number, total: number) =>
+  update(data, essay, source, () => ({ cloze: { score, total } }));
+
+export const recordGame = (data: AppData, essay: Essay, source: Source, firstTry: number, total: number, hard: boolean) =>
+  update(data, essay, source, (prev, now) => ({
+    game: {
+      best: Math.max(prev.game?.best ?? 0, firstTry),
+      total,
+      plays: (prev.game?.plays ?? 0) + 1,
+      hardDone: Boolean(prev.game?.hardDone || hard),
+      completedAt: now,
+    },
+  }));
+
+export const isCompleted = (r: SessionRecord) => r.attempts > 0 || Boolean(r.game);
+
+export function deleteEssay(data: AppData, id: string): AppData {
+  return {
+    ...data,
+    history: data.history.filter((r) => r.id !== id),
+    deleted: { ...data.deleted, history: { ...data.deleted.history, [id]: new Date().toISOString() } },
   };
-  return [rec, ...list];
 }
 
-export function recordCloze(
-  list: SessionRecord[],
-  essay: Essay,
-  source: Source,
-  score: number,
-  total: number,
-): SessionRecord[] {
-  const id = essayId(essay);
-  const base = list.some((r) => r.id === id) ? list : recordGenerated(list, essay, source);
-  const now = new Date().toISOString();
-  return base.map((r) => (r.id === id ? { ...r, cloze: { score, total }, updatedAt: now } : r));
+/* ---------------- sources ---------------- */
+
+export function saveSource(data: AppData, source: ConfiguredSource): AppData {
+  const next = { ...source, updatedAt: new Date().toISOString() };
+  const exists = data.sources.some((s) => s.id === source.id);
+  return { ...data, sources: exists ? data.sources.map((s) => (s.id === source.id ? next : s)) : [...data.sources, next] };
+}
+
+export function deleteSource(data: AppData, id: string): AppData {
+  return {
+    ...data,
+    sources: data.sources.filter((s) => s.id !== id),
+    deleted: { ...data.deleted, sources: { ...data.deleted.sources, [id]: new Date().toISOString() } },
+  };
 }

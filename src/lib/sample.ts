@@ -5,9 +5,11 @@ export const SAMPLE_ESSAY: Essay = {
   title: 'The Quiet Power of Deliberate Practice',
   source_summary: 'Slowing down and practising with full attention builds lasting expertise better than rushing.',
   word_count: 0, // recomputed by normalizeEssay
+  source_url: '',
+  created_at: '',
   paragraphs: [
     {
-      paragraph_index: 0,
+      index: 0,
       text: 'In an age of endless notifications, the ability to focus has become a rare and valuable skill. Most of us spend our days skimming headlines, jumping from one tab to another, and rarely staying with a single idea long enough to understand it. Yet the people who make real progress in their careers tend to share one habit: they practise deliberately. This essay argues that slowing down, far from being a luxury, is the most reliable way to build lasting expertise. Attention, after all, is the raw material of every skill.',
       highlights: [
         {
@@ -37,7 +39,7 @@ export const SAMPLE_ESSAY: Essay = {
       ],
     },
     {
-      paragraph_index: 1,
+      index: 1,
       text: 'Deliberate practice means working at the edge of your current ability and seeking immediate feedback on every attempt. It is uncomfortable, which is precisely why it works. Feedback turns raw effort into steady improvement, and improvement keeps learners motivated. When a pianist repeats a difficult passage at half speed, she is not wasting time; she is training her fingers to commit the pattern to memory. The same principle applies to language learners who copy good writing by hand. At first glance, this looks like mindless repetition, but the real benefit comes from noticing how skilled writers choose words, build sentences, and connect ideas. On the other hand, copying without attention teaches almost nothing, so the mind must stay engaged throughout.',
       highlights: [
         {
@@ -85,7 +87,7 @@ export const SAMPLE_ESSAY: Essay = {
       ],
     },
     {
-      paragraph_index: 2,
+      index: 2,
       text: 'Ultimately, mastery is less about talent than about the quality of our attention. Mastery rewards patience far more often than speed. If we are willing to put in the hours and pay close attention to the details, small daily efforts add up to remarkable results. So the next time you feel tempted to rush, take a deep breath and slow down. Choose one paragraph, read it carefully, and make it your own. Over time, those quiet habits will pay off in ways that no shortcut ever could.',
       highlights: [
         {
@@ -137,6 +139,38 @@ export const SAMPLE_ESSAY: Essay = {
           usage_tip: 'Phrasal verb; effort "pays off" (intransitive).',
         },
       ],
+    },
+  ],
+  grammar_structures: [
+    {
+      pattern: 'X is less about A than about B.',
+      example_from_essay: 'Ultimately, mastery is less about talent than about the quality of our attention.',
+      explanation: 'Redefines an idea by shifting the emphasis from a common belief (A) to a better one (B).',
+      how_to_use: 'Use it in a conclusion: "Leadership is less about authority than about trust."',
+    },
+    {
+      pattern: 'Y, far from being X, is ...',
+      example_from_essay: 'This essay argues that slowing down, far from being a luxury, is the most reliable way to build lasting expertise.',
+      explanation: 'An inserted phrase that rejects an expectation before stating the real point.',
+      how_to_use: 'Set it between commas right after the subject.',
+    },
+    {
+      pattern: '..., which is precisely why ...',
+      example_from_essay: 'It is uncomfortable, which is precisely why it works.',
+      explanation: 'A relative clause referring to the whole previous idea and turning it into a reason.',
+      how_to_use: 'Follow a surprising drawback with it to show why the drawback helps.',
+    },
+    {
+      pattern: 'When A does X, she is not doing B; she is doing C.',
+      example_from_essay: 'When a pianist repeats a difficult passage at half speed, she is not wasting time; she is training her fingers to commit the pattern to memory.',
+      explanation: 'A semicolon pairs a rejected reading with the correct one.',
+      how_to_use: 'Use it to correct a misunderstanding with a concrete example.',
+    },
+    {
+      pattern: 'If we are willing to X, Y will ...',
+      example_from_essay: 'If we are willing to put in the hours and pay close attention to the details, small daily efforts add up to remarkable results.',
+      explanation: 'A conditional that links a commitment to its payoff.',
+      how_to_use: 'Use "be willing to" when the condition takes effort or patience.',
     },
   ],
 };

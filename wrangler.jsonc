@@ -12,6 +12,8 @@
   // users in Vietnam). Pin the Worker to a US region so Gemini sees a supported location.
   "placement": { "mode": "targeted", "region": "aws:us-east-1" },
   // No database_id on purpose: wrangler auto-provisions this D1 database on the first deploy.
-  // The table is created lazily by the Worker (see ensureSchema in server/core.mjs).
+  // Tables are created lazily by the Worker (see server/state.mjs).
+  // KV has no id either: it is auto-provisioned on the first deploy and reused afterwards.
+  "kv_namespaces": [{ "binding": "LEXICRAFT_KV" }],
   "d1_databases": [{ "binding": "DB", "database_name": "lexicraft-300" }]
 }
