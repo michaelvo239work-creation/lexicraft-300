@@ -62,4 +62,19 @@ describe('/api/generate', () => {
     expect(sent.generationConfig.responseSchema.required).toContain('grammar_structures');
     expect(sent.systemInstruction.parts[0].text).toMatch(/3 to 4 concrete numbers/);
   });
+
+  it('returns only highlights that are exact substrings, fixing case and dropping misspellings', async () => {
+    const text = `Over time, small habits don\u2019t fade. ${'word '.repeat(95)}`;
+    const h = (phrase) => ({ phrase, category: 'idiom', meaning: 'm', usage_tip: 'u' });
+    const essay = {
+      title: 'T',
+      paragraphs: [0, 1, 2].map((index) => ({ index, text, highlights: [h('over time'), h("don't fade."), h('tendo to report')] })),
+      grammar_structures: [],
+    };
+    vi.stubGlobal('fetch', async () => Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(essay) }] } }] }));
+    const out = await post('/api/generate', { text: 'x'.repeat(80) }, { GEMINI_API_KEY: 'k' });
+    const [p] = out.body.essay.paragraphs;
+    expect(p.highlights.map((x) => x.phrase)).toEqual(['Over time', "don't fade"]);
+    for (const x of p.highlights) expect(p.text).toContain(x.phrase);
+  });
 });

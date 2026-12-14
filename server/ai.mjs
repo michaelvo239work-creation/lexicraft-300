@@ -146,6 +146,31 @@ function parseEssayJson(raw) {
   return obj;
 }
 
+/** Same punctuation clean-up the browser applies, so quote or dash style never breaks a match. */
+const plain = (s) =>
+  String(s ?? '')
+    .replace(/[\u2018\u2019\u201b]/g, "'")
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/\u2026/g, '...')
+    .replace(/\s*[\u2014\u2013]\s*/g, ' - ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** Guarantee every highlight is an exact, case-sensitive substring of its paragraph; drop the ones that are not. */
+function exactHighlights(essay) {
+  for (const p of essay.paragraphs) {
+    p.text = plain(p.text);
+    p.highlights = p.highlights.flatMap((h) => {
+      const phrase = plain(h?.phrase).replace(/[.,;:!?]+$/, '');
+      const at = phrase ? p.text.toLowerCase().indexOf(phrase.toLowerCase()) : -1;
+      if (at < 0) return [];
+      const exact = p.text.indexOf(phrase) >= 0 ? phrase : p.text.slice(at, at + phrase.length);
+      return [{ ...h, phrase: exact }];
+    });
+  }
+  return essay;
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
@@ -206,12 +231,12 @@ export async function generateEssay({ apiKey, models, text }) {
       best = essay;
       bestDist = dist;
     }
-    if (words >= 270 && words <= 330) return essay;
+    if (words >= 270 && words <= 330) return exactHighlights(essay);
     note =
       words < 270
         ? `Your previous essay had only ${words} words, about ${300 - words} too few. Rewrite it with each of the 3 paragraphs at 90 to 110 words by adding concrete detail, examples and reasoning, for about 300 words total.`
         : `Your previous essay had ${words} words, about ${words - 300} too many. Tighten it so each of the 3 paragraphs is 90 to 110 words, for about 300 words total.`;
   }
-  if (best) return best; // close enough; the client recounts and repairs highlights
+  if (best) return exactHighlights(best); // close enough; the client recounts
   throw new HttpError(502, 'The AI did not return a usable essay. Please try again.');
 }
