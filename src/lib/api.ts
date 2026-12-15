@@ -72,7 +72,8 @@ export async function generateEssay(text: string, sourceUrl = ''): Promise<Essay
 /** Editor feedback on a learner's draft, in the context of the lesson it belongs to. */
 export async function reviewWriting(draft: string, essay: Essay): Promise<WritingFeedback> {
   const studio = essay.writing_studio;
-  const lemmas = studio?.target_c1_lemmas.length ? studio.target_c1_lemmas : targetLemmas(essay);
+  const chunks = studio?.vocabulary_chunks_to_use ?? [];
+  const lemmas = chunks.length ? [] : studio?.target_c1_lemmas.length ? studio.target_c1_lemmas : targetLemmas(essay);
   const { feedback } = await post<{ feedback: WritingFeedback }>('/api/review', {
     draft,
     context: {
@@ -81,6 +82,8 @@ export async function reviewWriting(draft: string, essay: Essay): Promise<Writin
       prompt: studio?.writing_prompt_vi ?? '',
       essay: essay.paragraphs.map((p) => p.text).join('\n\n'),
       lemmas,
+      facts: studio?.source_facts ?? [],
+      chunks,
     },
   });
   return feedback;

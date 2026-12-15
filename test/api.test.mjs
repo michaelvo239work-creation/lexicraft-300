@@ -58,7 +58,18 @@ const builder = (chunks, extra = {}) => ({
   ...extra,
 });
 const BUILDERS = [0, 1, 2].map((i) => builder(['curb costs', 'and', 'raise output', 'and', 'assess risk.'].map((c, k) => (i === 1 && k === 0 ? 'curb costs' : c))));
-const STUDIO = { writing_prompt_vi: 'Viết về chi phí', recommended_lines: 6, recommended_sentences: '4-6 sentences', target_c1_lemmas: ['curb costs'], structure_hints_vi: ['a'], key_questions_to_ask_vi: ['b'] };
+const STUDIO = {
+  writing_prompt_vi: 'Viết về chi phí',
+  source_facts: [
+    { fact_vi: 'Công ty cắt chi phí', english_anchor_terms: ['curb costs', 'raise output'] },
+    { fact_vi: 'Rủi ro', english_anchor_terms: ['assess risk'] },
+  ],
+  recommended_lines: 5,
+  recommended_sentences: '4-5 sentences',
+  vocabulary_chunks_to_use: [{ chunk: 'curb + [costs]', meaning_vi: 'giảm', slot_role: 'Động từ chính' }],
+  sentence_by_sentence_ideas_vi: ['Câu 1: A -> B -> C.'],
+  key_questions_to_ask_vi: ['b'],
+};
 const draft = ({ extra = '', terms = TERMS } = {}) => ({
   essay: { title: 'T', word_count: 0, target_cefr: 'C1', paragraphs: [0, 1, 2].map((i) => paragraph(i, i === 0 ? extra : '')) },
   source_summary: 's',
@@ -103,7 +114,8 @@ describe('/api/generate', () => {
     expect(out.body.essay.created_at).toMatch(/^\d{4}-/);
     expect(out.body.essay.sentence_builders).toHaveLength(3);
     expect(out.body.essay.sentence_builders[0]).toMatchObject({ end: '.', chunks: ['curb costs', 'and', 'raise output', 'and', 'assess risk'] });
-    expect(out.body.essay.writing_studio).toMatchObject({ writing_prompt_vi: 'Viết về chi phí', target_c1_lemmas: ['curb costs'] });
+    expect(out.body.essay.writing_studio).toMatchObject({ writing_prompt_vi: 'Viết về chi phí', recommended_lines: 5 });
+    expect(out.body.essay.writing_studio.vocabulary_chunks_to_use[0]).toEqual({ chunk: 'curb + [costs]', meaning_vi: 'giảm', slot_role: 'Động từ chính' });
     expect(sent[0].generationConfig.responseSchema.required).toContain('vocabulary_bank');
     expect(sent[0].systemInstruction.parts[0].text).toMatch(/3 to 4 concrete numbers/);
   });
@@ -143,6 +155,15 @@ describe('sentence builders', () => {
     expect(out.body.essay.sentence_builders).toHaveLength(3);
   });
 
+  it('keeps only facts whose anchor terms are in the essay, and asks again when fewer than two are left', async () => {
+    const invented = { ...STUDIO, source_facts: [{ fact_vi: 'a', english_anchor_terms: ['curb costs', '42% of voters'] }, { fact_vi: 'b', english_anchor_terms: ['made-up figure'] }] };
+    const sent = geminiWith([draft()], [{ ...lesson(), writing_studio: invented }, lesson()]);
+    const out = await generate();
+    expect(sent.lessonSent).toHaveLength(2);
+    expect(sent.lessonSent[1].contents[0].parts[0].text).toMatch(/NOTE: Give 2 or 3 source_facts/);
+    expect(out.body.essay.writing_studio.source_facts).toEqual(STUDIO.source_facts);
+  });
+
   it('still returns the essay when the practice material cannot be made', async () => {
     vi.stubGlobal('fetch', async (_url, init) => {
       const lessonCall = /practice material/.test(JSON.parse(init.body).systemInstruction.parts[0].text);
@@ -167,12 +188,19 @@ const review = (body) => post('/api/review', body, { GEMINI_API_KEY: 'k' });
 describe('/api/review', () => {
   it('sends the lesson and the draft to the editor prompt and returns repaired feedback', async () => {
     const sent = gemini({ ...FEEDBACK, overall_verdict: { ...FEEDBACK.overall_verdict, cefr_estimate: 'C3', clarity_score_10: 14 } });
-    const out = await review({ draft: 'Costs rise because firms hire more people and pay more for them each year, and prices follow.', context: { title: 'Costs', lemmas: ['curb'] } });
+    const out = await review({
+      draft: 'Costs rise because firms hire more people and pay more for them each year, and prices follow.',
+      context: { title: 'Costs', facts: STUDIO.source_facts, chunks: STUDIO.vocabulary_chunks_to_use },
+    });
     expect(out.status).toBe(200);
     expect(out.body.feedback.overall_verdict).toMatchObject({ cefr_estimate: 'B2', clarity_score_10: 10 });
     expect(out.body.feedback.line_by_line_feedback[0].status).toBe('needs_tightening');
     expect(sent[0].systemInstruction.parts[0].text).toMatch(/Senior Editor/);
-    expect(sent[0].contents[0].parts[0].text).toMatch(/"target_c1_lemmas":\["curb"\]/);
+    const payload = sent[0].contents[0].parts[0].text;
+    expect(payload).toMatch(/"english_anchor_terms":\["curb costs","raise output"\]/);
+    expect(payload).toMatch(/"chunk":"curb \+ \[costs\]"/);
+    expect(sent[0].systemInstruction.parts[0].text).toMatch(/Fact Accuracy/);
+    expect(sent[0].generationConfig.responseSchema.properties.line_by_line_feedback.items.properties.principle_tag.enum).toContain('Fact Accuracy');
     expect(sent[0].generationConfig.responseSchema.required).toContain('polished_model_version');
   });
 

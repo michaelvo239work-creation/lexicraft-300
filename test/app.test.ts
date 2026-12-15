@@ -6,7 +6,7 @@ import { cleanData, deleteEssay, deleteSource, emptyData, isCompleted, recordClo
 import { buildBank } from '../src/lib/bank';
 import { allVocabulary, toEssayJson, vocabularyAnki, vocabularyCsv, vocabularyOf } from '../src/lib/vocabExport';
 import { applyInput } from '../src/lib/typing';
-import { usesLemma } from '../src/components/WritingStudio';
+import { chunkCore, usesLemma } from '../src/components/WritingStudio';
 import { targetLemmas } from '../src/lib/api';
 
 const essay = normalizeEssay(SAMPLE_ESSAY);
@@ -154,7 +154,18 @@ describe('sentence builders and writing studio', () => {
   const raw = (b: unknown[]) => ({
     ...SAMPLE_ESSAY,
     sentence_builders: b,
-    writing_studio: { writing_prompt_vi: 'Viết', recommended_lines: 6, recommended_sentences: '4-6', target_c1_lemmas: ['curb'], structure_hints_vi: ['h'], key_questions_to_ask_vi: ['q'] },
+    writing_studio: {
+      writing_prompt_vi: 'Viết',
+      source_facts: [
+        { fact_vi: 'thật', english_anchor_terms: [first.split(' ').slice(0, 3).join(' '), 'not in the essay'] },
+        { fact_vi: 'bịa', english_anchor_terms: ['42% of voters'] },
+      ],
+      recommended_lines: 6,
+      recommended_sentences: '4-6',
+      vocabulary_chunks_to_use: [{ chunk: 'curb + [costs]', meaning_vi: 'giảm', slot_role: 'Cụm hành động' }, { chunk: '', meaning_vi: 'x' }],
+      sentence_by_sentence_ideas_vi: ['i'],
+      key_questions_to_ask_vi: ['q'],
+    },
   });
 
   it('keeps builders whose chunks spell a sentence of the essay and splits off the final punctuation', () => {
@@ -165,7 +176,9 @@ describe('sentence builders and writing studio', () => {
     expect(one.sentence_builders![0].chunks.join(' ') + end).toBe(first);
     expect(normalizeEssay(raw([builder(two)])).sentence_builders).toEqual([]); // too few chunks
     expect(normalizeEssay(raw([builder([...words.slice(0, 3), 'extra', ...words.slice(3)])])).sentence_builders).toEqual([]);
-    expect(one.writing_studio).toMatchObject({ target_c1_lemmas: ['curb'], recommended_lines: 6 });
+    // Facts keep only anchor terms found in the essay; a fact with none is dropped; empty chunks go.
+    expect(one.writing_studio).toMatchObject({ recommended_lines: 6, source_facts: [{ fact_vi: 'thật', english_anchor_terms: [words.slice(0, 3).join(' ')] }] });
+    expect(one.writing_studio!.vocabulary_chunks_to_use).toHaveLength(1);
   });
 
   it('exports builders with their punctuation, and the export loads back unchanged', () => {
@@ -180,6 +193,10 @@ describe('sentence builders and writing studio', () => {
   it('spots target lemmas in a draft, including endings, and falls back to the essay vocabulary', () => {
     expect(usesLemma('Firms curbed costs last year.', 'curb costs')).toBe(true);
     expect(usesLemma('Firms cut costs.', 'curb costs')).toBe(false);
+    expect(chunkCore('alter + [priorities / rules]')).toBe('alter');
+    expect(chunkCore('reveal + [that + clause]')).toBe('reveal');
+    expect(chunkCore('weigh the cost of')).toBe('weigh the cost of');
+    expect(usesLemma('The vote revealed a split.', chunkCore('reveal + [that + clause]'))).toBe(true);
     expect(targetLemmas(essay).length).toBeGreaterThan(0);
   });
 

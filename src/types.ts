@@ -32,13 +32,30 @@ export interface SentenceBuilder {
   creation_exercise: { prompt_vi: string; starter_cues: string[]; model_answer: string };
 }
 
+export interface SourceFact {
+  fact_vi: string;
+  english_anchor_terms: string[];
+}
+
+export interface VocabChunk {
+  chunk: string;
+  meaning_vi: string;
+  slot_role: string;
+}
+
 export interface WritingStudioBrief {
   writing_prompt_vi: string;
+  /** Facts from the essay the learner writes from, so nothing has to be invented. */
+  source_facts: SourceFact[];
   recommended_lines: number;
   recommended_sentences: string;
+  vocabulary_chunks_to_use: VocabChunk[];
+  /** One Actor -> Action -> Impact cue per sentence. */
+  sentence_by_sentence_ideas_vi: string[];
+  key_questions_to_ask_vi: string[];
+  /** Only on essays made before facts and chunks existed. */
   target_c1_lemmas: string[];
   structure_hints_vi: string[];
-  key_questions_to_ask_vi: string[];
 }
 
 /** The editor's feedback on a learner's draft (see server/review.mjs). */

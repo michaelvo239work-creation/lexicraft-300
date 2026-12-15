@@ -85,9 +85,13 @@ Economist) generally block scraping too. In those cases paste the article text.
     preposition / collocation traps. No extra AI call.
   - *Sentence Lab*: 4-6 sentences from the essay, each with four steps: rebuild it from AI-made chunks, fix a clunky
     before/after version, combine short facts into one sentence, write a new sentence with the same flow.
-  - *Writing Studio*: a short brief (prompt, target vocabulary, structure hints). Write a paragraph and press Submit
-    (`POST /api/review`): an editor prompt returns a clarity score, line-by-line fixes, a vocabulary check and a
-    polished rewrite. The latest draft and feedback are saved with the essay and sync across devices.
+  - *Writing Studio*: write one short paragraph from facts, so nothing has to be invented. A *Source Facts & Data* card
+    (Vietnamese fact plus English anchor terms you can click to insert, all verified against the essay), one
+    Actor -> Action -> Impact cue per sentence, and C1 collocation chips that tick off when you type their verb.
+    A Pre-Submit Self-Check appears once you have written 25 words. Submit (`POST /api/review`) sends the facts, the
+    chunks and your draft to an editor prompt: clarity score, line-by-line fixes tagged Characters & Actions,
+    Conciseness, Punctuation & Rhythm, Fact Accuracy or C1 Vocabulary, used and missed chunks, and a polished rewrite.
+    The latest draft and feedback are saved with the essay and sync across devices.
   - *Vocab & Grammar*: study sheet and cloze self-test.
 - **History Archive**: search and filter by topic, date, source and completion; replay any task, or rewrite an older
   essay in the current plain style (the original is kept).

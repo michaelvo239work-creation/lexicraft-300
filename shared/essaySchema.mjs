@@ -55,18 +55,39 @@ export function cleanBuilders(raw, essayText) {
   return out.slice(0, 6);
 }
 
-/** The writing-studio brief, or undefined when the model gave none. */
-export function cleanStudio(raw) {
+const SLOT_ROLES = ['Động từ chính', 'Động từ dẫn dữ liệu', 'Cụm hành động', 'Chủ thể'];
+
+/**
+ * The writing-studio brief, or undefined when the model gave none. Given the essay text, anchor terms that are not
+ * in it are dropped, and so are facts left with none: a fact the learner cannot trace back to the essay is not shown.
+ * Older essays carry target_c1_lemmas and structure_hints_vi instead of facts and chunks; they are kept.
+ */
+export function cleanStudio(raw, essayText) {
   if (!raw || typeof raw !== 'object') return undefined;
   const prompt = str(raw.writing_prompt_vi);
   if (!prompt) return undefined;
+  const hay = essayText == null ? null : letters(essayText);
+  const facts = (Array.isArray(raw.source_facts) ? raw.source_facts : [])
+    .map((f) => ({
+      fact_vi: str(f?.fact_vi),
+      english_anchor_terms: strs(f?.english_anchor_terms, 4).map(plain).filter((t) => hay == null || hay.includes(letters(t))),
+    }))
+    .filter((f) => f.fact_vi && f.english_anchor_terms.length)
+    .slice(0, 3);
+  const chunks = (Array.isArray(raw.vocabulary_chunks_to_use) ? raw.vocabulary_chunks_to_use : [])
+    .map((c) => ({ chunk: str(c?.chunk), meaning_vi: str(c?.meaning_vi), slot_role: SLOT_ROLES.includes(c?.slot_role) ? c.slot_role : '' }))
+    .filter((c) => c.chunk)
+    .slice(0, 8);
   return {
     writing_prompt_vi: prompt,
-    recommended_lines: Math.min(12, Math.max(3, Math.round(Number(raw.recommended_lines)) || 6)),
-    recommended_sentences: str(raw.recommended_sentences) || '4-6 sentences (about 80-120 words)',
+    source_facts: facts,
+    recommended_lines: Math.min(12, Math.max(3, Math.round(Number(raw.recommended_lines)) || 5)),
+    recommended_sentences: str(raw.recommended_sentences) || '4-5 sentences (about 80-110 words)',
+    vocabulary_chunks_to_use: chunks,
+    sentence_by_sentence_ideas_vi: strs(raw.sentence_by_sentence_ideas_vi, 6),
+    key_questions_to_ask_vi: strs(raw.key_questions_to_ask_vi, 6),
     target_c1_lemmas: strs(raw.target_c1_lemmas, 8),
     structure_hints_vi: strs(raw.structure_hints_vi, 6),
-    key_questions_to_ask_vi: strs(raw.key_questions_to_ask_vi, 6),
   };
 }
 
@@ -99,6 +120,6 @@ export function fromVocabFormat(raw) {
     paragraphs,
     grammar_structures: raw.grammar_structures,
     sentence_builders: cleanBuilders(raw.sentence_builders, paragraphs.map((p) => p.text).join(' ')),
-    writing_studio: cleanStudio(raw.writing_studio),
+    writing_studio: cleanStudio(raw.writing_studio, paragraphs.map((p) => p.text).join(' ')),
   };
 }

@@ -125,7 +125,7 @@ export function normalizeEssay(raw: unknown): Essay {
     paragraphs,
     grammar_structures: normGrammar(r.grammar_structures),
     sentence_builders: cleanBuilders(r.sentence_builders, paragraphs.map((p) => p.text).join(' ')) as Essay['sentence_builders'],
-    writing_studio: cleanStudio(r.writing_studio) as Essay['writing_studio'],
+    writing_studio: cleanStudio(r.writing_studio, paragraphs.map((p) => p.text).join(' ')) as Essay['writing_studio'],
   };
 }
 

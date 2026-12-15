@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import type { Essay, WritingAttempt, WritingFeedback } from '../types';
+import { useMemo, useRef, useState } from 'react';
+import type { Essay, VocabChunk, WritingAttempt, WritingFeedback } from '../types';
 import { reviewWriting, targetLemmas } from '../lib/api';
 import { essayId } from '../lib/storage';
 
@@ -10,7 +10,9 @@ interface Props {
 }
 
 const MIN_WORDS = 15;
-const DEFAULT_HINTS = [
+/** The self-check appears once there is a draft worth checking. */
+const SELF_CHECK_WORDS = 25;
+const DEFAULT_IDEAS = [
   'Dòng 1–2 (Mở & Chốt ý): nêu luận điểm chính bằng câu ngắn, có chủ thể rõ.',
   'Dòng 3–4 (Phân tích & Bằng chứng): đưa số liệu hoặc nguyên nhân cụ thể, dùng động từ mạnh thay vì danh từ hóa.',
   'Dòng 5–6 (Hệ quả / Kết): chốt tác động thực tế hoặc bước tiếp theo, tránh câu hô hào sáo rỗng.',
@@ -34,10 +36,24 @@ export function usesLemma(draft: string, lemma: string): boolean {
   return l.split(/\s+/).every((w) => d.includes(w.length > 5 ? w.slice(0, w.length - 2) : w));
 }
 
+/** The word to type for a chunk: "alter + [priorities / rules]" -> "alter". */
+export const chunkCore = (chunk: string) => chunk.split(/[+[(]/)[0].trim().toLowerCase() || chunk.toLowerCase();
+
 /** Write a paragraph of your own after typing and chunking, then get an editor's feedback on it. */
 export default function WritingStudio({ essay, saved, onSubmitted }: Props) {
   const brief = essay.writing_studio;
-  const lemmas = useMemo(() => (brief?.target_c1_lemmas.length ? brief.target_c1_lemmas : targetLemmas(essay)), [brief, essay]);
+  const facts = brief?.source_facts ?? [];
+  const chunks: VocabChunk[] = useMemo(
+    () =>
+      brief?.vocabulary_chunks_to_use.length
+        ? brief.vocabulary_chunks_to_use
+        : (brief?.target_c1_lemmas.length ? brief.target_c1_lemmas : targetLemmas(essay)).map((chunk) => ({ chunk, meaning_vi: '', slot_role: '' })),
+    [brief, essay],
+  );
+  const ideas = brief?.sentence_by_sentence_ideas_vi.length ? brief.sentence_by_sentence_ideas_vi : brief?.structure_hints_vi.length ? brief.structure_hints_vi : DEFAULT_IDEAS;
+  const questions = brief?.key_questions_to_ask_vi.length ? brief.key_questions_to_ask_vi : DEFAULT_QUESTIONS;
+
+  const box = useRef<HTMLTextAreaElement>(null);
   const [draft, setDraft] = useState(() => {
     try {
       return localStorage.getItem(draftKey(essay)) ?? saved?.draft ?? '';
@@ -61,6 +77,23 @@ export default function WritingStudio({ essay, saved, onSubmitted }: Props) {
     }
   }
 
+  /** Put an anchor term from the facts where the cursor is. */
+  function insert(term: string) {
+    const el = box.current;
+    if (!el || busy) return;
+    const start = el.selectionStart ?? draft.length;
+    const end = el.selectionEnd ?? start;
+    const before = draft.slice(0, start);
+    const after = draft.slice(end);
+    const text = (before && !/\s$/.test(before) ? ' ' : '') + term + (after && !/^[\s.,;:!?]/.test(after) ? ' ' : '');
+    edit(before + text + after);
+    const at = before.length + text.length;
+    setTimeout(() => {
+      el.focus();
+      el.setSelectionRange(at, at);
+    }, 0);
+  }
+
   async function submit() {
     setBusy(true);
     setError('');
@@ -79,35 +112,57 @@ export default function WritingStudio({ essay, saved, onSubmitted }: Props) {
     <div className="card studio-write">
       <h2 className="h2">Writing Studio</h2>
       <p className="write-prompt">{brief?.writing_prompt_vi || `Viết một đoạn phân tích ngắn về chủ đề “${essay.title}” bằng lời của bạn, dựa trên những gì bạn vừa gõ và ghép.`}</p>
-      <p className="muted small-text">Mục tiêu: {brief?.recommended_lines ?? 6} dòng · {brief?.recommended_sentences ?? '4-6 sentences (about 80-120 words)'}</p>
+      <p className="muted small-text">Mục tiêu: {brief?.recommended_lines ?? 5} dòng · {brief?.recommended_sentences ?? '4-5 sentences (about 80-110 words)'}</p>
 
-      {lemmas.length > 0 && (
-        <div className="write-lemmas" aria-label="Target vocabulary">
-          <span className="muted small-text">Từ nên dùng:</span>
-          {lemmas.map((l) => (
-            <span key={l} className={`tag ${usesLemma(draft, l) ? 'done' : ''}`}>
-              {usesLemma(draft, l) ? '✓ ' : ''}
-              {l}
-            </span>
+      {facts.length > 0 && (
+        <section className="facts-card" aria-label="Source facts and data">
+          <h3 className="side-h">Source Facts &amp; Data</h3>
+          <ul>
+            {facts.map((f, k) => (
+              <li key={k}>
+                <span>{f.fact_vi}</span>
+                <span className="anchor-row">
+                  {f.english_anchor_terms.map((t) => (
+                    <button key={t} className="anchor" title="Click to put this at your cursor" onClick={() => insert(t)} disabled={busy}>
+                      {t}
+                    </button>
+                  ))}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section className="ideas-card" aria-label="Sentence by sentence ideas">
+        <h3 className="side-h">Ý cho từng câu</h3>
+        <ol>
+          {ideas.map((idea) => (
+            <li key={idea}>{idea}</li>
           ))}
+        </ol>
+      </section>
+
+      {chunks.length > 0 && (
+        <div className="chunk-chips" aria-label="C1 chunks to use">
+          {chunks.map((c) => {
+            const used = usesLemma(draft, chunkCore(c.chunk));
+            return (
+              <span key={c.chunk} className={`vchip ${used ? 'used' : ''}`} title={c.meaning_vi || undefined}>
+                <span className="vchip-main">
+                  {used ? '✓ ' : ''}
+                  {c.chunk}
+                  {c.slot_role && <em className="role">{c.slot_role}</em>}
+                </span>
+                {c.meaning_vi && <small>{c.meaning_vi}</small>}
+              </span>
+            );
+          })}
         </div>
       )}
 
-      <details className="write-hints">
-        <summary>Gợi ý cấu trúc &amp; câu hỏi tự kiểm tra</summary>
-        <ul>
-          {(brief?.structure_hints_vi.length ? brief.structure_hints_vi : DEFAULT_HINTS).map((h) => (
-            <li key={h}>{h}</li>
-          ))}
-        </ul>
-        <ul>
-          {(brief?.key_questions_to_ask_vi.length ? brief.key_questions_to_ask_vi : DEFAULT_QUESTIONS).map((q) => (
-            <li key={q}>{q}</li>
-          ))}
-        </ul>
-      </details>
-
       <textarea
+        ref={box}
         className="write-box"
         rows={9}
         value={draft}
@@ -117,6 +172,18 @@ export default function WritingStudio({ essay, saved, onSubmitted }: Props) {
         spellCheck
         disabled={busy}
       />
+
+      {words >= SELF_CHECK_WORDS && (
+        <details className="selfcheck" open>
+          <summary>Pre-Submit Self-Check</summary>
+          <ul>
+            {questions.map((q) => (
+              <li key={q}>{q}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+
       <div className="row write-actions">
         <span className="muted small-text">
           {words} words · {sentencesOf(draft)} sentences · {lines} lines
@@ -179,7 +246,7 @@ function FeedbackView({ feedback: f, onUse }: { feedback: WritingFeedback; onUse
 
       {(f.vocabulary_check.used_well.length > 0 || f.vocabulary_check.missed_opportunities_vi.length > 0) && (
         <>
-          <h3 className="side-h">Từ vựng C1</h3>
+          <h3 className="side-h">Cụm C1</h3>
           <ul className="fb-vocab">
             {f.vocabulary_check.used_well.map((u) => (
               <li key={u.term}>

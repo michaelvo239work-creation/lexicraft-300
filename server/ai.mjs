@@ -14,6 +14,7 @@ Write plainly. A reader should understand every sentence on the first read. Neve
 - Choose target vocabulary from the Oxford 5000 C1 list, the English Vocabulary Profile C1 level, or the Academic Word List.
 - Prefer strong transitive verbs, analytical nouns, and natural verb-noun or adjective-noun collocations.
 - BANNED: unprecedented, robust, steadfast, visionary, delve, tapestry, paramount, other showy C2 words, corporate buzzwords and empty adjectives.
+- No heavy abstract noun clusters. Not "renegotiate burden-sharing terms" but "update their rules". Say what people do, in plain verbs.
 - Make concrete people or things the subjects and put the action in the verb: "analyze", not "conduct an analysis of".
 - Active voice in at least 85% of sentences.
 - No throat-clearing: never "It is worth noting that", "In order to", "Due to the fact that".
@@ -75,11 +76,19 @@ Pick the sentences that teach the most. For each:
 - "creation_exercise": "prompt_vi" (a new situation in Vietnamese; the learner writes one sentence with the same flow), "starter_cues" (2 short cues), "model_answer" (one original sentence that follows the pattern).
 
 WRITING STUDIO
-"writing_studio" prepares the learner to write their own paragraph after typing and chunking: "writing_prompt_vi" (a short Vietnamese analysis task about the same topic, different from the essay), "recommended_lines": 6, "recommended_sentences": "4-6 sentences (about 80-120 words)", "target_c1_lemmas" (4 to 6 lemmas taken from the vocabulary bank), "structure_hints_vi" (3 items: lines 1-2 state the claim with a clear actor; lines 3-4 give data or causes with strong verbs; lines 5-6 give the consequence or next step, no slogans), "key_questions_to_ask_vi" (3 self-check questions in Vietnamese about actors as subjects, nominalizations, comma splices).
+"writing_studio" prepares the learner to write one short paragraph from the essay's facts, without inventing any. The learner is Vietnamese, so Vietnamese fields use full diacritics and are short.
+- "writing_prompt_vi": a Vietnamese task: write one short analysis paragraph (4 to 5 sentences) from the facts below, thinking Actor -> Action -> Impact, with no made-up numbers beyond the facts.
+- "source_facts": 2 or 3 concrete facts, figures, names or examples that appear in the essay. Each has "fact_vi" (the fact in Vietnamese) and "english_anchor_terms" (2 or 3 English words or short phrases copied character for character from the essay, such as a figure with its noun, or a key noun phrase). If the essay has no figures, use its concrete examples. Never add a fact that is not in the essay.
+- "recommended_lines": 5. "recommended_sentences": "4-5 sentences (about 80-110 words)".
+- "vocabulary_chunks_to_use": 4 to 6 high-utility C1 verbs or collocations the learner can reuse, preferably from the vocabulary bank. "chunk" is the verb or collocation plus a slot in square brackets, such as "alter + [priorities / rules]" or "reveal + [that + clause]". "meaning_vi" is a short Vietnamese meaning. "slot_role" is one of: Động từ chính | Động từ dẫn dữ liệu | Cụm hành động | Chủ thể. The first word of each chunk is the word the learner will type, so keep the base verb or noun first.
+- "sentence_by_sentence_ideas_vi": 4 or 5 short Vietnamese cues, one per sentence, in the form "Câu 1 (Luận điểm mở): [Chủ thể cụ thể] -> [Hành động] -> [Tác động].", then facts 1 and 2 as sentences 2 and 3, then a closing consequence with a real action, no slogans. Fill the brackets with this essay's actual actors, actions and impacts in Vietnamese.
+- "key_questions_to_ask_vi": exactly these 3 checks in Vietnamese: (1) Did I use only the facts in Source Facts and invent nothing? (2) Is each sentence's subject a concrete actor, not a vague "It"? (3) Is any sentence heavy with nominalizations or joined with a comma splice?
 
+LANGUAGE LEVEL OF ALL ENGLISH YOU WRITE
+About 80% plain B1 to B2 words, about 18% high-utility C1 words (Oxford 5000 C1, Cambridge EVP C1 or the Academic Word List), under 2% C2. No heavy abstract noun clusters (write "update their rules", not "renegotiate burden-sharing terms"). Never use: unprecedented, robust, delve, tapestry, steadfast, paramount.
 
 OUTPUT
-Return ONLY one JSON object: { "sentence_builders": [ { "target_sentence", "chunks", "idea_flow_pattern", "slot_guide_vi", "diagnostic_contrast": { "clunky_before_example", "polished_after_example", "fix_reason_vi" }, "sentence_combining": { "kernel_sentences", "combined_model" }, "creation_exercise": { "prompt_vi", "starter_cues", "model_answer" } } ], "writing_studio": { "writing_prompt_vi", "recommended_lines", "recommended_sentences", "target_c1_lemmas", "structure_hints_vi", "key_questions_to_ask_vi" } }.`;
+Return ONLY one JSON object: { "sentence_builders": [ { "target_sentence", "chunks", "idea_flow_pattern", "slot_guide_vi", "diagnostic_contrast": { "clunky_before_example", "polished_after_example", "fix_reason_vi" }, "sentence_combining": { "kernel_sentences", "combined_model" }, "creation_exercise": { "prompt_vi", "starter_cues", "model_answer" } } ], "writing_studio": { "writing_prompt_vi", "source_facts": [ { "fact_vi", "english_anchor_terms" } ], "recommended_lines", "recommended_sentences", "vocabulary_chunks_to_use": [ { "chunk", "meaning_vi", "slot_role" } ], "sentence_by_sentence_ideas_vi", "key_questions_to_ask_vi" } }.`;
 
 const LESSON_SCHEMA = object({
   sentence_builders: list(
@@ -96,8 +105,9 @@ const LESSON_SCHEMA = object({
     writing_prompt_vi: text_,
     recommended_lines: { type: 'INTEGER' },
     recommended_sentences: text_,
-    target_c1_lemmas: list(text_),
-    structure_hints_vi: list(text_),
+    source_facts: list(object({ fact_vi: text_, english_anchor_terms: list(text_) })),
+    vocabulary_chunks_to_use: list(object({ chunk: text_, meaning_vi: text_, slot_role: { type: 'STRING', enum: ['Động từ chính', 'Động từ dẫn dữ liệu', 'Cụm hành động', 'Chủ thể'] } })),
+    sentence_by_sentence_ideas_vi: list(text_),
     key_questions_to_ask_vi: list(text_),
   }),
 });
@@ -159,9 +169,15 @@ async function addLesson({ apiKey, models, essay }) {
       const raw = parseJson(await callGeminiResilient({ apiKey, system: LESSON_PROMPT, schema: LESSON_SCHEMA, userText, temperature: 0.5 }, models));
       const builders = cleanBuilders(raw.sentence_builders, text);
       essay.sentence_builders = builders;
-      essay.writing_studio = cleanStudio(raw.writing_studio);
-      if (builders.length >= 3) return;
-      note = 'Give 4 to 6 sentence_builders. Each target_sentence must be copied exactly from the essay, and its chunks, joined with single spaces, must spell it exactly.';
+      essay.writing_studio = cleanStudio(raw.writing_studio, text);
+      const facts = essay.writing_studio?.source_facts.length ?? 0;
+      if (builders.length >= 3 && facts >= 2) return;
+      note = [
+        builders.length < 3 && 'Give 4 to 6 sentence_builders. Each target_sentence must be copied exactly from the essay, and its chunks, joined with single spaces, must spell it exactly.',
+        facts < 2 && 'Give 2 or 3 source_facts. Every english_anchor_term must be copied character for character from the essay.',
+      ]
+        .filter(Boolean)
+        .join(' ');
     } catch {
       /* try once more, then go without */
     }

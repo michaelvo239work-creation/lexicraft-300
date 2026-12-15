@@ -530,3 +530,25 @@ button.cloud-badge { cursor: pointer; font: inherit; font-size: 12px; }
   .write-actions { flex-wrap: wrap; }
   .write-actions .btn { flex: 1 1 100%; }
 }
+
+/* ---------- Source facts, chunk chips, self-check ---------- */
+.facts-card { background: var(--sky-bg); color: #0b3555; border-radius: 12px; padding: 12px 14px; }
+.facts-card .side-h { margin: 0 0 6px; color: inherit; }
+.facts-card ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.facts-card li { display: grid; gap: 6px; }
+.anchor-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.anchor { border: 1px solid var(--sky-bd); background: #fff; color: var(--sky-fg); border-radius: 999px; padding: 3px 10px; font-size: 13px; cursor: pointer; font-weight: 600; }
+.anchor:hover:not(:disabled) { background: #eaf4fc; }
+.ideas-card { background: #f7f5ee; border-radius: 12px; padding: 10px 14px; }
+.ideas-card .side-h { margin: 0 0 4px; }
+.ideas-card ol { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.chunk-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.vchip { display: inline-grid; gap: 1px; border: 1px solid var(--line-2); border-radius: 10px; padding: 5px 10px; background: #fff; }
+.vchip-main { font-weight: 600; font-size: 14px; }
+.vchip small { color: var(--muted); }
+.vchip .role { font-style: normal; font-weight: 500; font-size: 11px; margin-left: 8px; padding: 1px 6px; border-radius: 6px; background: #efece3; color: var(--ink-2); }
+.vchip.used { background: var(--emerald-bg); border-color: var(--emerald-bd); color: var(--emerald-fg); }
+.vchip.used small { color: var(--emerald-fg); }
+.selfcheck { background: var(--amber-bg); color: var(--amber-fg); border-radius: 10px; padding: 8px 12px; }
+.selfcheck summary { cursor: pointer; font-weight: 600; }
+.selfcheck ul { margin: 6px 0 0; padding-left: 20px; }
