@@ -59,22 +59,31 @@ const builder = (chunks, extra = {}) => ({
 });
 const BUILDERS = [0, 1, 2].map((i) => builder(['curb costs', 'and', 'raise output', 'and', 'assess risk.'].map((c, k) => (i === 1 && k === 0 ? 'curb costs' : c))));
 const STUDIO = { writing_prompt_vi: 'Viết về chi phí', recommended_lines: 6, recommended_sentences: '4-6 sentences', target_c1_lemmas: ['curb costs'], structure_hints_vi: ['a'], key_questions_to_ask_vi: ['b'] };
-const draft = ({ extra = '', terms = TERMS, builders = BUILDERS } = {}) => ({
+const draft = ({ extra = '', terms = TERMS } = {}) => ({
   essay: { title: 'T', word_count: 0, target_cefr: 'C1', paragraphs: [0, 1, 2].map((i) => paragraph(i, i === 0 ? extra : '')) },
   source_summary: 's',
   vocabulary_bank: terms.map(vocab),
   grammar_structures: [{ pattern: 'p', example_from_essay: 'word', explanation: 'e', how_to_use: 'h' }],
-  sentence_builders: builders,
-  writing_studio: STUDIO,
 });
+const lesson = (builders = BUILDERS) => ({ sentence_builders: builders, writing_studio: STUDIO });
 
-/** Mock Gemini, answering with the given drafts in order and recording each request. */
+/**
+ * Mock Gemini: essay requests get the given drafts in order, lesson requests (the second call) get the given
+ * lessons in order. `sent` records essay requests, `lessonSent` the lesson ones.
+ */
 function gemini(...drafts) {
+  return geminiWith(drafts, [lesson()]);
+}
+function geminiWith(drafts, lessons) {
   const sent = [];
+  sent.lessonSent = [];
   vi.stubGlobal('fetch', async (_url, init) => {
-    sent.push(JSON.parse(init.body));
-    const next = drafts[Math.min(sent.length, drafts.length) - 1];
-    return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(next) }] } }] });
+    const body = JSON.parse(init.body);
+    const isLesson = /practice material/.test(body.systemInstruction.parts[0].text);
+    const log = isLesson ? sent.lessonSent : sent;
+    log.push(body);
+    const pool = isLesson ? lessons : drafts;
+    return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(pool[Math.min(log.length, pool.length) - 1]) }] } }] });
   });
   return sent;
 }
@@ -116,13 +125,33 @@ describe('/api/generate', () => {
 });
 
 describe('sentence builders', () => {
+  it('builds them from the finished essay in a second call', async () => {
+    const sent = gemini(draft());
+    await generate();
+    expect(sent).toHaveLength(1);
+    expect(sent.lessonSent).toHaveLength(1);
+    expect(sent.lessonSent[0].contents[0].parts[0].text).toMatch(/ESSAY:[\s\S]*Firms now plan with care/);
+    expect(sent[0].systemInstruction.parts[0].text).not.toMatch(/SENTENCE BUILDERS/);
+  });
+
   it('drops builders whose chunks do not spell a sentence of the essay, and asks again when too few are left', async () => {
     const bad = [builder(['curb costs', 'and', 'raise output', 'and', 'assess risk.']), builder(['curb costs', 'and', 'cut output', 'and', 'assess risk.']), builder(['curb', 'costs.'])];
-    const sent = gemini(draft({ builders: bad }), draft());
+    const sent = geminiWith([draft()], [lesson(bad), lesson()]);
     const out = await generate();
-    expect(sent).toHaveLength(2);
-    expect(sent[1].contents[0].parts[0].text).toMatch(/sentence_builders/);
+    expect(sent.lessonSent).toHaveLength(2);
+    expect(sent.lessonSent[1].contents[0].parts[0].text).toMatch(/NOTE: Give 4 to 6 sentence_builders/);
     expect(out.body.essay.sentence_builders).toHaveLength(3);
+  });
+
+  it('still returns the essay when the practice material cannot be made', async () => {
+    vi.stubGlobal('fetch', async (_url, init) => {
+      const lessonCall = /practice material/.test(JSON.parse(init.body).systemInstruction.parts[0].text);
+      return lessonCall ? new Response('{}', { status: 400 }) : Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(draft()) }] } }] });
+    });
+    const out = await generate();
+    expect(out.status).toBe(200);
+    expect(out.body.essay.paragraphs).toHaveLength(3);
+    expect(out.body.essay.sentence_builders ?? []).toEqual([]);
   });
 });
 

@@ -1,7 +1,7 @@
 /** Source text -> structured essay JSON (Gemini), with retries and model fallback. */
 import { HttpError } from './http.mjs';
 import { callGeminiResilient, parseJson } from './gemini.mjs';
-import { fromVocabFormat, isVocabFormat, plain } from '../shared/essaySchema.mjs';
+import { cleanBuilders, cleanStudio, fromVocabFormat, isVocabFormat, plain } from '../shared/essaySchema.mjs';
 
 const SYSTEM_PROMPT = `Role: You are an expert American writing coach and applied linguist. Your learner is Vietnamese and wants sharp, clear analytical English (CEFR C1 / IELTS 7.5) plus useful vocabulary to reuse in their own writing.
 
@@ -41,21 +41,8 @@ Mix the kinds: at least 3 single verbs, at least 2 single nouns, at least 3 coll
 GRAMMAR STRUCTURES (3 to 5)
 Sentence patterns the essay really uses that the learner can copy: "pattern" (frame with slots), "example_from_essay" (exact sentence or clause), "explanation" and "how_to_use" (plain English, max 25 words each).
 
-SENTENCE BUILDERS (4 to 6, taken from different parts of the essay)
-Pick the sentences that teach the most. For each:
-- "target_sentence": copied character for character from the essay.
-- "chunks": 4 to 6 semantic chunks of at most 8 words. Joined with single spaces they must spell target_sentence exactly: same words, same order, nothing added or dropped. Keep names and noun phrases whole. The last chunk keeps the final punctuation.
-- "idea_flow_pattern": the sentence as slots, e.g. "[Actor] + [Action verb] + [Target] + [Metric]".
-- "slot_guide_vi": one or two short Vietnamese sentences saying what each slot does, so the learner can swap in new content.
-- "diagnostic_contrast": "clunky_before_example" (a wordy, passive or nominalized version of the same idea), "polished_after_example" (the tight active version, close to the essay sentence), "fix_reason_vi" (why it is better, in Vietnamese, one sentence).
-- "sentence_combining": "kernel_sentences" (2 or 3 short plain facts) and "combined_model" (one crisp sentence that joins them).
-- "creation_exercise": "prompt_vi" (a new situation in Vietnamese; the learner writes one sentence with the same flow), "starter_cues" (2 short cues), "model_answer" (one original sentence that follows the pattern).
-
-WRITING STUDIO
-"writing_studio" prepares the learner to write their own paragraph after typing and chunking: "writing_prompt_vi" (a short Vietnamese analysis task about the same topic, different from the essay), "recommended_lines": 6, "recommended_sentences": "4-6 sentences (about 80-120 words)", "target_c1_lemmas" (4 to 6 lemmas taken from the vocabulary bank), "structure_hints_vi" (3 items: lines 1-2 state the claim with a clear actor; lines 3-4 give data or causes with strong verbs; lines 5-6 give the consequence or next step, no slogans), "key_questions_to_ask_vi" (3 self-check questions in Vietnamese about actors as subjects, nominalizations, comma splices).
-
 OUTPUT
-Return ONLY one JSON object: { "essay": { "title", "word_count", "target_cefr": "C1", "paragraphs": ["...", "...", "..."] }, "source_summary": "one plain sentence about the input", "vocabulary_bank": [ { "term", "lemma", "pos", "cefr_level", "source_bank", "meaning_vi", "writing_tip", "practice_example" } ], "grammar_structures": [ { "pattern", "example_from_essay", "explanation", "how_to_use" } ], "sentence_builders": [ { "target_sentence", "chunks", "idea_flow_pattern", "slot_guide_vi", "diagnostic_contrast": { "clunky_before_example", "polished_after_example", "fix_reason_vi" }, "sentence_combining": { "kernel_sentences", "combined_model" }, "creation_exercise": { "prompt_vi", "starter_cues", "model_answer" } } ], "writing_studio": { "writing_prompt_vi", "recommended_lines", "recommended_sentences", "target_c1_lemmas", "structure_hints_vi", "key_questions_to_ask_vi" } }. The title is short and plain.`;
+Return ONLY one JSON object: { "essay": { "title", "word_count", "target_cefr": "C1", "paragraphs": ["...", "...", "..."] }, "source_summary": "one plain sentence about the input", "vocabulary_bank": [ { "term", "lemma", "pos", "cefr_level", "source_bank", "meaning_vi", "writing_tip", "practice_example" } ], "grammar_structures": [ { "pattern", "example_from_essay", "explanation", "how_to_use" } ] }. The title is short and plain.`;
 
 const text_ = { type: 'STRING' };
 const object = (properties) => ({ type: 'OBJECT', properties, required: Object.keys(properties) });
@@ -73,6 +60,28 @@ const RESPONSE_SCHEMA = object({
     }),
   ),
   grammar_structures: list(object(strings('pattern', 'example_from_essay', 'explanation', 'how_to_use'))),
+});
+
+const LESSON_PROMPT = `Role: You are an expert American writing coach for a Vietnamese learner (CEFR C1 / IELTS 7.5). You are given a finished essay and its vocabulary. Build practice material from it. Keep every English sentence plain, active and concrete.
+
+SENTENCE BUILDERS (4 to 6, taken from different parts of the essay)
+Pick the sentences that teach the most. For each:
+- "target_sentence": copied character for character from the essay.
+- "chunks": 4 to 6 semantic chunks of at most 8 words. Joined with single spaces they must spell target_sentence exactly: same words, same order, nothing added or dropped. Keep names and noun phrases whole. The last chunk keeps the final punctuation.
+- "idea_flow_pattern": the sentence as slots, e.g. "[Actor] + [Action verb] + [Target] + [Metric]".
+- "slot_guide_vi": one or two short Vietnamese sentences saying what each slot does, so the learner can swap in new content.
+- "diagnostic_contrast": "clunky_before_example" (a wordy, passive or nominalized version of the same idea), "polished_after_example" (the tight active version, close to the essay sentence), "fix_reason_vi" (why it is better, in Vietnamese, one sentence).
+- "sentence_combining": "kernel_sentences" (2 or 3 short plain facts) and "combined_model" (one crisp sentence that joins them).
+- "creation_exercise": "prompt_vi" (a new situation in Vietnamese; the learner writes one sentence with the same flow), "starter_cues" (2 short cues), "model_answer" (one original sentence that follows the pattern).
+
+WRITING STUDIO
+"writing_studio" prepares the learner to write their own paragraph after typing and chunking: "writing_prompt_vi" (a short Vietnamese analysis task about the same topic, different from the essay), "recommended_lines": 6, "recommended_sentences": "4-6 sentences (about 80-120 words)", "target_c1_lemmas" (4 to 6 lemmas taken from the vocabulary bank), "structure_hints_vi" (3 items: lines 1-2 state the claim with a clear actor; lines 3-4 give data or causes with strong verbs; lines 5-6 give the consequence or next step, no slogans), "key_questions_to_ask_vi" (3 self-check questions in Vietnamese about actors as subjects, nominalizations, comma splices).
+
+
+OUTPUT
+Return ONLY one JSON object: { "sentence_builders": [ { "target_sentence", "chunks", "idea_flow_pattern", "slot_guide_vi", "diagnostic_contrast": { "clunky_before_example", "polished_after_example", "fix_reason_vi" }, "sentence_combining": { "kernel_sentences", "combined_model" }, "creation_exercise": { "prompt_vi", "starter_cues", "model_answer" } } ], "writing_studio": { "writing_prompt_vi", "recommended_lines", "recommended_sentences", "target_c1_lemmas", "structure_hints_vi", "key_questions_to_ask_vi" } }.`;
+
+const LESSON_SCHEMA = object({
   sentence_builders: list(
     object({
       ...strings('target_sentence'),
@@ -136,10 +145,27 @@ export function reviewDraft(essay) {
   if (found < 8) problems.push(`Only ${found} vocabulary terms appear word for word in the essay. Give 8 to 12 that do.`);
   const verbs = essay.paragraphs.flatMap((p) => p.highlights).filter((h) => h.category === 'verb').length;
   if (verbs < 2) problems.push('The vocabulary bank needs at least 3 single strong verbs with pos "verb".');
-  if ((essay.sentence_builders ?? []).length < 3) {
-    problems.push('Give 4 to 6 sentence_builders. Each target_sentence must be copied exactly from the essay and its chunks, joined with spaces, must spell it exactly.');
-  }
   return problems;
+}
+
+/** Second call: practice material built from the finished essay. Never fatal; the essay is returned without it on failure. */
+async function addLesson({ apiKey, models, essay }) {
+  const text = essay.paragraphs.map((p) => p.text).join('\n\n');
+  const terms = essay.paragraphs.flatMap((p) => p.highlights.map((h) => h.lemma || h.phrase));
+  let note = '';
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const userText = `ESSAY:\n"""\n${text}\n"""\n\nVOCABULARY BANK LEMMAS: ${terms.join(', ')}` + (note ? `\n\nNOTE: ${note}` : '');
+      const raw = parseJson(await callGeminiResilient({ apiKey, system: LESSON_PROMPT, schema: LESSON_SCHEMA, userText, temperature: 0.5 }, models));
+      const builders = cleanBuilders(raw.sentence_builders, text);
+      essay.sentence_builders = builders;
+      essay.writing_studio = cleanStudio(raw.writing_studio);
+      if (builders.length >= 3) return;
+      note = 'Give 4 to 6 sentence_builders. Each target_sentence must be copied exactly from the essay, and its chunks, joined with single spaces, must spell it exactly.';
+    } catch {
+      /* try once more, then go without */
+    }
+  }
 }
 
 export async function generateEssay({ apiKey, models, text }) {
@@ -169,7 +195,10 @@ export async function generateEssay({ apiKey, models, text }) {
       continue;
     }
     const problems = reviewDraft(essay);
-    if (problems.length === 0) return essay;
+    if (problems.length === 0) {
+      await addLesson({ apiKey, models, essay });
+      return essay;
+    }
     // Fewest broken rules wins; between equals, the draft closest to the target length.
     const words = essay.paragraphs.reduce((n, p) => n + wordCount(p.text), 0);
     const score = problems.length * 1000 + Math.abs(words - 275);
@@ -179,6 +208,9 @@ export async function generateEssay({ apiKey, models, text }) {
     }
     note = `Your previous draft broke these rules. Rewrite it and fix them all: ${problems.join(' ')}`;
   }
-  if (best) return best; // closest draft
+  if (best) {
+    await addLesson({ apiKey, models, essay: best });
+    return best; // closest draft
+  }
   throw new HttpError(502, 'The AI did not return a usable essay. Please try again.');
 }
