@@ -19,6 +19,49 @@ export interface GrammarStructure {
   how_to_use: string;
 }
 
+/** One essay sentence turned into four exercises: rebuild, diagnose, combine, create. */
+export interface SentenceBuilder {
+  target_sentence: string;
+  chunks: string[];
+  /** Sentence-final punctuation, shown after the answer line. */
+  end: string;
+  idea_flow_pattern: string;
+  slot_guide_vi: string;
+  diagnostic_contrast: { clunky_before_example: string; polished_after_example: string; fix_reason_vi: string };
+  sentence_combining: { kernel_sentences: string[]; combined_model: string };
+  creation_exercise: { prompt_vi: string; starter_cues: string[]; model_answer: string };
+}
+
+export interface WritingStudioBrief {
+  writing_prompt_vi: string;
+  recommended_lines: number;
+  recommended_sentences: string;
+  target_c1_lemmas: string[];
+  structure_hints_vi: string[];
+  key_questions_to_ask_vi: string[];
+}
+
+/** The editor's feedback on a learner's draft (see server/review.mjs). */
+export interface WritingFeedback {
+  overall_verdict: { cefr_estimate: string; clarity_score_10: number; summary_vi: string };
+  line_by_line_feedback: {
+    original_segment: string;
+    status: 'strong' | 'needs_tightening' | 'grammar_or_punctuation_fix';
+    issue_vi: string;
+    principle_tag: string;
+    suggested_revision: string;
+  }[];
+  vocabulary_check: { used_well: { term: string; feedback_vi: string }[]; missed_opportunities_vi: string[] };
+  polished_model_version: { text: string; key_upgrades_vi: string[] };
+  next_micro_goal_vi: string;
+}
+
+export interface WritingAttempt {
+  draft: string;
+  feedback: WritingFeedback;
+  at: string;
+}
+
 export interface EssayParagraph {
   index: number;
   text: string;
@@ -34,6 +77,9 @@ export interface Essay {
   paragraphs: EssayParagraph[];
   /** Empty for essays generated before grammar notes existed. */
   grammar_structures: GrammarStructure[];
+  /** Absent on essays generated before the sentence lab and writing studio existed. */
+  sentence_builders?: SentenceBuilder[];
+  writing_studio?: WritingStudioBrief;
 }
 
 export interface Source {
@@ -88,6 +134,8 @@ export interface SessionRecord {
   peeks: number;
   cloze?: { score: number; total: number };
   game?: GameStats;
+  /** The latest piece the learner wrote for this essay, with the editor's feedback. */
+  writing?: WritingAttempt;
   /** Category of the configured source it came from. */
   topic?: string;
   /** Last modification (any change, including a cloze score); used to merge devices. Falls back to `date`. */

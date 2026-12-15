@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import type { Essay, Mode, SessionResult, Source } from '../types';
+import type { Essay, Mode, SessionResult, Source, WritingAttempt } from '../types';
 import PracticeStudio from './PracticeStudio';
 import ChunkGame from './ChunkGame';
 import StudySheet from './StudySheet';
 import ReferencePanel from './ReferencePanel';
+import SentenceLab from './SentenceLab';
+import WritingStudio from './WritingStudio';
 
-export type Task = 'typing' | 'chunk' | 'review';
+export type Task = 'typing' | 'chunk' | 'lab' | 'write' | 'review';
 
 interface Props {
   essay: Essay;
@@ -15,6 +17,9 @@ interface Props {
   onComplete: (result: SessionResult) => void;
   onCloze: (score: number, total: number) => void;
   onGame: (firstTry: number, total: number, hard: boolean) => void;
+  /** The learner's latest saved draft and feedback for this essay. */
+  saved?: WritingAttempt;
+  onWriting: (attempt: WritingAttempt) => void;
   onHistory: () => void;
   onNew: () => void;
 }
@@ -22,10 +27,12 @@ interface Props {
 const TASKS: { id: Task; label: string; hint: string }[] = [
   { id: 'typing', label: 'Typing Studio', hint: 'Task A: type it for muscle memory' },
   { id: 'chunk', label: 'Sentence Assembly', hint: 'Task B: rebuild sentences from blocks' },
+  { id: 'lab', label: 'Sentence Lab', hint: 'Task C: diagnose, combine and create sentences' },
+  { id: 'write', label: 'Writing Studio', hint: 'Task D: write your own paragraph and get feedback' },
   { id: 'review', label: 'Vocab & Grammar', hint: 'Study sheet and cloze test' },
 ];
 
-export default function Workspace({ essay, source, initialTask, initialMode, onComplete, onCloze, onGame, onHistory, onNew }: Props) {
+export default function Workspace({ essay, source, initialTask, initialMode, onComplete, onCloze, onGame, saved, onWriting, onHistory, onNew }: Props) {
   const [task, setTask] = useState<Task>(initialTask);
   // Tasks stay mounted once opened, so switching does not throw away half-typed work.
   const [opened, setOpened] = useState<Set<Task>>(() => new Set([initialTask]));
@@ -74,6 +81,16 @@ export default function Workspace({ essay, source, initialTask, initialMode, onC
       {opened.has('chunk') && (
         <div hidden={task !== 'chunk'}>
           <ChunkGame essay={essay} onFinish={onGame} />
+        </div>
+      )}
+      {opened.has('lab') && (
+        <div hidden={task !== 'lab'}>
+          <SentenceLab essay={essay} />
+        </div>
+      )}
+      {opened.has('write') && (
+        <div hidden={task !== 'write'}>
+          <WritingStudio essay={essay} saved={saved} onSubmitted={onWriting} />
         </div>
       )}
       {opened.has('review') && (

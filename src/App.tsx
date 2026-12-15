@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import type { Essay, Mode, SessionRecord, SessionResult, Source } from './types';
-import { deleteEssay, deleteSource, isCompleted, recordCloze, recordCompletion, recordGame, recordGenerated, saveSource } from './lib/storage';
+import { deleteEssay, deleteSource, isCompleted, recordCloze, recordCompletion, recordGame, recordGenerated, recordWriting, saveSource, essayId } from './lib/storage';
 import { useSync } from './lib/useSync';
 import { generateEssay } from './lib/api';
 import NewSession from './components/NewSession';
@@ -96,6 +96,8 @@ export default function App() {
               onComplete={(res: SessionResult) => change((d) => recordCompletion(d, active.essay, active.source, res))}
               onCloze={(score, total) => change((d) => recordCloze(d, active.essay, active.source, score, total))}
               onGame={(firstTry, total, hard) => change((d) => recordGame(d, active.essay, active.source, firstTry, total, hard))}
+              saved={history.find((r) => r.id === essayId(active.essay))?.writing}
+              onWriting={(w) => change((d) => recordWriting(d, active.essay, active.source, w))}
               onHistory={() => setTab('history')}
               onNew={() => setTab('new')}
             />

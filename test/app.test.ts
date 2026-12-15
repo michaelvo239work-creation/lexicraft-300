@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { SAMPLE_ESSAY } from '../src/lib/sample';
 import { normalizeEssay } from '../src/lib/essay';
 import { MAX_BLOCKS, MIN_BLOCKS, buildSentences, checkOrder, distractorsFor, shuffled } from '../src/lib/chunks';
-import { cleanData, deleteEssay, deleteSource, emptyData, isCompleted, recordCloze, recordCompletion, recordGame, recordGenerated } from '../src/lib/storage';
+import { cleanData, deleteEssay, deleteSource, emptyData, isCompleted, recordCloze, recordCompletion, recordGame, recordGenerated, recordWriting } from '../src/lib/storage';
 import { buildBank } from '../src/lib/bank';
 import { allVocabulary, toEssayJson, vocabularyAnki, vocabularyCsv, vocabularyOf } from '../src/lib/vocabExport';
 import { applyInput } from '../src/lib/typing';
+import { usesLemma } from '../src/components/WritingStudio';
+import { targetLemmas } from '../src/lib/api';
 
 const essay = normalizeEssay(SAMPLE_ESSAY);
 const source = { kind: 'sample' as const, value: 'x' };
@@ -140,5 +142,51 @@ describe('vocabulary bank format', () => {
       }
       expect([typed, errors]).toEqual(['fees\u2014and', 0]);
     }
+  });
+});
+
+describe('sentence builders and writing studio', () => {
+  const first = essay.paragraphs[0].text.split(/(?<=[.!?])\s+/)[0];
+  const words = first.replace(/[.!?]+$/, '').split(' ');
+  const end = first.match(/[.!?]+$/)?.[0] ?? '';
+  const mid = Math.ceil(words.length / 2);
+  const builder = (chunks: string[]) => ({ target_sentence: first, chunks, idea_flow_pattern: 'p', slot_guide_vi: 'g' });
+  const raw = (b: unknown[]) => ({
+    ...SAMPLE_ESSAY,
+    sentence_builders: b,
+    writing_studio: { writing_prompt_vi: 'Viết', recommended_lines: 6, recommended_sentences: '4-6', target_c1_lemmas: ['curb'], structure_hints_vi: ['h'], key_questions_to_ask_vi: ['q'] },
+  });
+
+  it('keeps builders whose chunks spell a sentence of the essay and splits off the final punctuation', () => {
+    const two = [words.slice(0, mid).join(' '), words.slice(mid).join(' ') + end];
+    const one = normalizeEssay(raw([builder([words.slice(0, 2).join(' '), words.slice(2, 4).join(' '), words.slice(4).join(' ') + end])]));
+    expect(one.sentence_builders).toHaveLength(1);
+    expect(one.sentence_builders![0].end).toBe(end);
+    expect(one.sentence_builders![0].chunks.join(' ') + end).toBe(first);
+    expect(normalizeEssay(raw([builder(two)])).sentence_builders).toEqual([]); // too few chunks
+    expect(normalizeEssay(raw([builder([...words.slice(0, 3), 'extra', ...words.slice(3)])])).sentence_builders).toEqual([]);
+    expect(one.writing_studio).toMatchObject({ target_c1_lemmas: ['curb'], recommended_lines: 6 });
+  });
+
+  it('exports builders with their punctuation, and the export loads back unchanged', () => {
+    const e = normalizeEssay(raw([builder([words.slice(0, 2).join(' '), words.slice(2, 4).join(' '), words.slice(4).join(' ') + end])]));
+    const json = JSON.parse(toEssayJson(e));
+    expect(json.sentence_builders[0].chunks.at(-1).endsWith(end)).toBe(true);
+    const back = normalizeEssay(json);
+    expect(back.sentence_builders).toEqual(e.sentence_builders);
+    expect(back.writing_studio).toEqual(e.writing_studio);
+  });
+
+  it('spots target lemmas in a draft, including endings, and falls back to the essay vocabulary', () => {
+    expect(usesLemma('Firms curbed costs last year.', 'curb costs')).toBe(true);
+    expect(usesLemma('Firms cut costs.', 'curb costs')).toBe(false);
+    expect(targetLemmas(essay).length).toBeGreaterThan(0);
+  });
+
+  it('saves the latest draft and feedback on the essay record', () => {
+    const attempt = { draft: 'My text.', at: 'now', feedback: { overall_verdict: { cefr_estimate: 'C1', clarity_score_10: 8, summary_vi: 's' }, line_by_line_feedback: [], vocabulary_check: { used_well: [], missed_opportunities_vi: [] }, polished_model_version: { text: 't', key_upgrades_vi: [] }, next_micro_goal_vi: 'n' } };
+    const d = recordWriting(emptyData(), essay, source, attempt);
+    expect(d.history).toHaveLength(1);
+    expect(d.history[0].writing).toEqual(attempt);
   });
 });

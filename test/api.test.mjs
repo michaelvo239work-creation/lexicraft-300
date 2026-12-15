@@ -47,11 +47,25 @@ const TERMS = ['curb costs', 'raise output', 'assess risk', 'narrow the gap', 'r
 const filler = (n) => Array(n).fill('word').join(' ');
 const paragraph = (i, extra = '') => `Firms now plan with care. ${TERMS.slice(i * 3, i * 3 + 3).join(' and ')}. ${extra}${filler(75)}.`;
 const vocab = (term, i) => ({ term, lemma: term, pos: i < 2 ? 'verb' : 'collocation', cefr_level: 'C1', source_bank: 'AWL', meaning_vi: 'nghĩa', writing_tip: 'tip', practice_example: 'ex' });
-const draft = ({ extra = '', terms = TERMS } = {}) => ({
+const builder = (chunks, extra = {}) => ({
+  target_sentence: chunks.join(' '),
+  chunks,
+  idea_flow_pattern: '[Actor] + [Action]',
+  slot_guide_vi: 'ghi chú',
+  diagnostic_contrast: { clunky_before_example: 'a', polished_after_example: 'b', fix_reason_vi: 'c' },
+  sentence_combining: { kernel_sentences: ['One.', 'Two.'], combined_model: 'One and two.' },
+  creation_exercise: { prompt_vi: 'viết', starter_cues: ['x', 'y'], model_answer: 'z' },
+  ...extra,
+});
+const BUILDERS = [0, 1, 2].map((i) => builder(['curb costs', 'and', 'raise output', 'and', 'assess risk.'].map((c, k) => (i === 1 && k === 0 ? 'curb costs' : c))));
+const STUDIO = { writing_prompt_vi: 'Viết về chi phí', recommended_lines: 6, recommended_sentences: '4-6 sentences', target_c1_lemmas: ['curb costs'], structure_hints_vi: ['a'], key_questions_to_ask_vi: ['b'] };
+const draft = ({ extra = '', terms = TERMS, builders = BUILDERS } = {}) => ({
   essay: { title: 'T', word_count: 0, target_cefr: 'C1', paragraphs: [0, 1, 2].map((i) => paragraph(i, i === 0 ? extra : '')) },
   source_summary: 's',
   vocabulary_bank: terms.map(vocab),
   grammar_structures: [{ pattern: 'p', example_from_essay: 'word', explanation: 'e', how_to_use: 'h' }],
+  sentence_builders: builders,
+  writing_studio: STUDIO,
 });
 
 /** Mock Gemini, answering with the given drafts in order and recording each request. */
@@ -78,6 +92,9 @@ describe('/api/generate', () => {
     expect(out.body.essay).toMatchObject({ source_url: 'https://s.org/a', title: 'T' });
     expect(out.body.essay.grammar_structures).toHaveLength(1);
     expect(out.body.essay.created_at).toMatch(/^\d{4}-/);
+    expect(out.body.essay.sentence_builders).toHaveLength(3);
+    expect(out.body.essay.sentence_builders[0]).toMatchObject({ end: '.', chunks: ['curb costs', 'and', 'raise output', 'and', 'assess risk'] });
+    expect(out.body.essay.writing_studio).toMatchObject({ writing_prompt_vi: 'Viết về chi phí', target_c1_lemmas: ['curb costs'] });
     expect(sent[0].generationConfig.responseSchema.required).toContain('vocabulary_bank');
     expect(sent[0].systemInstruction.parts[0].text).toMatch(/3 to 4 concrete numbers/);
   });
@@ -95,5 +112,44 @@ describe('/api/generate', () => {
     const out = await generate('AI in education');
     expect(sent).toHaveLength(3);
     expect(phrases(out.body.essay)).toEqual(['Firms now plan', 'curb costs']);
+  });
+});
+
+describe('sentence builders', () => {
+  it('drops builders whose chunks do not spell a sentence of the essay, and asks again when too few are left', async () => {
+    const bad = [builder(['curb costs', 'and', 'raise output', 'and', 'assess risk.']), builder(['curb costs', 'and', 'cut output', 'and', 'assess risk.']), builder(['curb', 'costs.'])];
+    const sent = gemini(draft({ builders: bad }), draft());
+    const out = await generate();
+    expect(sent).toHaveLength(2);
+    expect(sent[1].contents[0].parts[0].text).toMatch(/sentence_builders/);
+    expect(out.body.essay.sentence_builders).toHaveLength(3);
+  });
+});
+
+const FEEDBACK = {
+  overall_verdict: { cefr_estimate: 'B2+', clarity_score_10: 7, summary_vi: 'Khá tốt' },
+  line_by_line_feedback: [{ original_segment: 'Costs rise.', status: 'needs_tightening', issue_vi: 'dài', principle_tag: 'Conciseness', suggested_revision: 'Costs climb.' }],
+  vocabulary_check: { used_well: [{ term: 'curb', feedback_vi: 'đúng' }], missed_opportunities_vi: ['thử "offset"'] },
+  polished_model_version: { text: 'Costs climb.', key_upgrades_vi: ['gọn hơn'] },
+  next_micro_goal_vi: 'Chủ ngữ rõ',
+};
+const review = (body) => post('/api/review', body, { GEMINI_API_KEY: 'k' });
+
+describe('/api/review', () => {
+  it('sends the lesson and the draft to the editor prompt and returns repaired feedback', async () => {
+    const sent = gemini({ ...FEEDBACK, overall_verdict: { ...FEEDBACK.overall_verdict, cefr_estimate: 'C3', clarity_score_10: 14 } });
+    const out = await review({ draft: 'Costs rise because firms hire more people and pay more for them each year, and prices follow.', context: { title: 'Costs', lemmas: ['curb'] } });
+    expect(out.status).toBe(200);
+    expect(out.body.feedback.overall_verdict).toMatchObject({ cefr_estimate: 'B2', clarity_score_10: 10 });
+    expect(out.body.feedback.line_by_line_feedback[0].status).toBe('needs_tightening');
+    expect(sent[0].systemInstruction.parts[0].text).toMatch(/Senior Editor/);
+    expect(sent[0].contents[0].parts[0].text).toMatch(/"target_c1_lemmas":\["curb"\]/);
+    expect(sent[0].generationConfig.responseSchema.required).toContain('polished_model_version');
+  });
+
+  it('refuses a draft that is too short or too long, and needs the AI key', async () => {
+    expect((await review({ draft: 'Too short.' })).status).toBe(400);
+    expect((await review({ draft: 'word '.repeat(900) })).status).toBe(400);
+    expect((await post('/api/review', { draft: 'word '.repeat(30) })).status).toBe(503);
   });
 });

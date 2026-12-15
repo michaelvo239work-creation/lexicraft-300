@@ -1,5 +1,5 @@
 import type { Category, Essay, GrammarStructure, Highlight } from '../types';
-import { fromVocabFormat, isVocabFormat } from '../../shared/essaySchema.mjs';
+import { cleanBuilders, cleanStudio, fromVocabFormat, isVocabFormat } from '../../shared/essaySchema.mjs';
 
 /* ------------------------------------------------------------------ */
 /* Text normalisation                                                  */
@@ -124,6 +124,8 @@ export function normalizeEssay(raw: unknown): Essay {
     created_at: String(r.created_at ?? ''),
     paragraphs,
     grammar_structures: normGrammar(r.grammar_structures),
+    sentence_builders: cleanBuilders(r.sentence_builders, paragraphs.map((p) => p.text).join(' ')) as Essay['sentence_builders'],
+    writing_studio: cleanStudio(r.writing_studio) as Essay['writing_studio'],
   };
 }
 

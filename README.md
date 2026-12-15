@@ -83,6 +83,11 @@ Economist) generally block scraping too. In those cases paste the article text.
   - *Typing Studio*: Shadow (word-by-word check with a live Meaning Bar) or Ghost (the active sentence blurs; Peek).
   - *Sentence Assembly*: rebuild each sentence from 5-8 blocks, highlighted phrases kept whole; Hard mode adds
     preposition / collocation traps. No extra AI call.
+  - *Sentence Lab*: 4-6 sentences from the essay, each with four steps: rebuild it from AI-made chunks, fix a clunky
+    before/after version, combine short facts into one sentence, write a new sentence with the same flow.
+  - *Writing Studio*: a short brief (prompt, target vocabulary, structure hints). Write a paragraph and press Submit
+    (`POST /api/review`): an editor prompt returns a clarity score, line-by-line fixes, a vocabulary check and a
+    polished rewrite. The latest draft and feedback are saved with the essay and sync across devices.
   - *Vocab & Grammar*: study sheet and cloze self-test.
 - **History Archive**: search and filter by topic, date, source and completion; replay any task, or rewrite an older
   essay in the current plain style (the original is kept).
@@ -91,8 +96,8 @@ Economist) generally block scraping too. In those cases paste the article text.
 
 ## Architecture
 
-- `server/core.mjs` routes the API (`Request` -> `Response`): `extract.mjs`, `feed.mjs`, `ai.mjs` (Gemini, JSON
-  schema output, retries and model fallback), `state.mjs`. `server/api.mjs` mounts it into Vite;
+- `server/core.mjs` routes the API (`Request` -> `Response`): `extract.mjs`, `feed.mjs`, `ai.mjs` (essay prompt and
+  checks), `review.mjs` (writing feedback), `gemini.mjs` (JSON schema output, retries and model fallback), `state.mjs`. `server/api.mjs` mounts it into Vite;
   `worker/index.mjs` runs it on Cloudflare. The API key never reaches the browser.
 - `shared/`: default sources, merge rules and the essay + `vocabulary_bank` JSON format, used by server and browser.
 - Writing rules (length, banned words, topic sentences, vocabulary count) live in `server/ai.mjs`; a draft that breaks

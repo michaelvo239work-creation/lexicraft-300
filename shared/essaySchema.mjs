@@ -6,6 +6,8 @@
  *                       context_sentence, practice_example }] }
  */
 const str = (v) => String(v ?? '').trim();
+const strs = (v, max = 12) => (Array.isArray(v) ? v.map(str).filter(Boolean).slice(0, max) : []);
+const letters = (s) => String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
 /** Punctuation clean-up shared with the browser, so quote or dash style never breaks a match. */
 export const plain = (s) =>
@@ -18,6 +20,55 @@ export const plain = (s) =>
     .replace(/\s*\u2014\s*/g, '\u2014')
     .replace(/\s+/g, ' ')
     .trim();
+
+/**
+ * Sentence builders: kept only when the target sentence really is in the essay and its chunks, in order,
+ * spell exactly that sentence. The last chunk loses its final punctuation, which is stored as `end`.
+ */
+export function cleanBuilders(raw, essayText) {
+  const hay = letters(essayText);
+  const out = [];
+  for (const b of Array.isArray(raw) ? raw : []) {
+    const target = plain(b?.target_sentence);
+    const chunks = strs(b?.chunks, 8).map(plain);
+    if (!target || chunks.length < 3 || chunks.length > 7) continue;
+    if (letters(chunks.join(' ')) !== letters(target) || !hay.includes(letters(target))) continue;
+    // A second pass over already-cleaned builders has no punctuation left on the chunk: keep the stored `end`.
+    const onChunk = chunks[chunks.length - 1].match(/[.!?]+["')\]]*$/)?.[0] ?? '';
+    if (onChunk) chunks[chunks.length - 1] = chunks[chunks.length - 1].slice(0, -onChunk.length);
+    const end = onChunk || (/^[.!?]+["')\]]*$/.test(str(b?.end)) ? str(b.end) : '');
+    if (chunks.some((c) => !c)) continue;
+    const dc = b?.diagnostic_contrast ?? {};
+    const sc = b?.sentence_combining ?? {};
+    const ce = b?.creation_exercise ?? {};
+    out.push({
+      target_sentence: target,
+      chunks,
+      end,
+      idea_flow_pattern: str(b?.idea_flow_pattern),
+      slot_guide_vi: str(b?.slot_guide_vi),
+      diagnostic_contrast: { clunky_before_example: str(dc.clunky_before_example), polished_after_example: str(dc.polished_after_example), fix_reason_vi: str(dc.fix_reason_vi) },
+      sentence_combining: { kernel_sentences: strs(sc.kernel_sentences, 5), combined_model: str(sc.combined_model) },
+      creation_exercise: { prompt_vi: str(ce.prompt_vi), starter_cues: strs(ce.starter_cues, 5), model_answer: str(ce.model_answer) },
+    });
+  }
+  return out.slice(0, 6);
+}
+
+/** The writing-studio brief, or undefined when the model gave none. */
+export function cleanStudio(raw) {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const prompt = str(raw.writing_prompt_vi);
+  if (!prompt) return undefined;
+  return {
+    writing_prompt_vi: prompt,
+    recommended_lines: Math.min(12, Math.max(3, Math.round(Number(raw.recommended_lines)) || 6)),
+    recommended_sentences: str(raw.recommended_sentences) || '4-6 sentences (about 80-120 words)',
+    target_c1_lemmas: strs(raw.target_c1_lemmas, 8),
+    structure_hints_vi: strs(raw.structure_hints_vi, 6),
+    key_questions_to_ask_vi: strs(raw.key_questions_to_ask_vi, 6),
+  };
+}
 
 export const isVocabFormat = (raw) => Boolean(raw && typeof raw === 'object' && Array.isArray(raw.essay?.paragraphs));
 
@@ -47,5 +98,7 @@ export function fromVocabFormat(raw) {
     created_at: str(raw.created_at),
     paragraphs,
     grammar_structures: raw.grammar_structures,
+    sentence_builders: cleanBuilders(raw.sentence_builders, paragraphs.map((p) => p.text).join(' ')),
+    writing_studio: cleanStudio(raw.writing_studio),
   };
 }

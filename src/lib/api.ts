@@ -1,4 +1,4 @@
-import type { Essay } from '../types';
+import type { Essay, WritingFeedback } from '../types';
 import { normalizeEssay } from './essay';
 
 export interface ApiStatus {
@@ -67,4 +67,27 @@ export async function extractFromUrl(url: string): Promise<string> {
 export async function generateEssay(text: string, sourceUrl = ''): Promise<Essay> {
   const { essay } = await post<{ essay: unknown }>('/api/generate', { text, sourceUrl });
   return normalizeEssay(essay);
+}
+
+/** Editor feedback on a learner's draft, in the context of the lesson it belongs to. */
+export async function reviewWriting(draft: string, essay: Essay): Promise<WritingFeedback> {
+  const studio = essay.writing_studio;
+  const lemmas = studio?.target_c1_lemmas.length ? studio.target_c1_lemmas : targetLemmas(essay);
+  const { feedback } = await post<{ feedback: WritingFeedback }>('/api/review', {
+    draft,
+    context: {
+      title: essay.title,
+      summary: essay.source_summary,
+      prompt: studio?.writing_prompt_vi ?? '',
+      essay: essay.paragraphs.map((p) => p.text).join('\n\n'),
+      lemmas,
+    },
+  });
+  return feedback;
+}
+
+/** Lemmas to aim for when the essay came without a writing brief. */
+export function targetLemmas(essay: Essay): string[] {
+  const all = essay.paragraphs.flatMap((p) => p.highlights.map((h) => (h.lemma || h.phrase).toLowerCase()));
+  return [...new Set(all)].slice(0, 6);
 }

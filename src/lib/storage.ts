@@ -1,4 +1,4 @@
-import type { AppData, ConfiguredSource, Essay, SessionRecord, SessionResult, Source } from '../types';
+import type { AppData, ConfiguredSource, Essay, SessionRecord, SessionResult, Source, WritingAttempt } from '../types';
 import { DEFAULT_SOURCES } from '../../shared/defaultSources.mjs';
 import { normalizeEssay } from './essay';
 
@@ -107,7 +107,10 @@ function update(data: AppData, essay: Essay, source: Source, change: (r: Session
   const id = essayId(essay);
   const now = new Date().toISOString();
   // Same essay saved before grammar notes existed: take the richer copy.
-  const richer = (r: SessionRecord) => (!r.essay.grammar_structures.length && essay.grammar_structures.length ? essay : r.essay);
+  const richer = (r: SessionRecord) =>
+    (!r.essay.grammar_structures.length && essay.grammar_structures.length) || (!r.essay.sentence_builders?.length && essay.sentence_builders?.length)
+      ? essay
+      : r.essay;
   return { ...base, history: base.history.map((r) => (r.id === id ? { ...r, essay: richer(r), ...change(r, now), updatedAt: now } : r)) };
 }
 
@@ -140,6 +143,9 @@ export const recordGame = (data: AppData, essay: Essay, source: Source, firstTry
       completedAt: now,
     },
   }));
+
+export const recordWriting = (data: AppData, essay: Essay, source: Source, writing: WritingAttempt) =>
+  update(data, essay, source, () => ({ writing }));
 
 export const isCompleted = (r: SessionRecord) => r.attempts > 0 || Boolean(r.game);
 
