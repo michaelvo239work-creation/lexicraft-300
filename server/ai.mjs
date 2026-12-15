@@ -144,7 +144,11 @@ const BANNED =
 export function reviewDraft(essay) {
   const problems = [];
   const words = essay.paragraphs.reduce((n, p) => n + wordCount(p.text), 0);
-  if (words < 240) problems.push(`It has only ${words} words. Write 250 to 300.`);
+  if (words < 240) {
+    problems.push(
+      `It has only ${words} words and needs 250 to 300. Give every paragraph about 90 words: add one more concrete reason, consequence or example from the input to each paragraph, and one short plain sentence that explains why it matters. Do not invent figures.`,
+    );
+  }
   if (words > 320) problems.push(`It has ${words} words. Cut it to 250 to 300.`);
   if (essay.paragraphs.length !== 3) problems.push('Use exactly 3 paragraphs.');
   const banned = [...new Set(essay.paragraphs.map((p) => p.text).join(' ').match(BANNED) ?? [])];
