@@ -210,3 +210,20 @@ describe('/api/review', () => {
     expect((await post('/api/review', { draft: 'word '.repeat(30) })).status).toBe(503);
   });
 });
+
+describe('/api/translate', () => {
+  const translate = (items) => post('/api/translate', { items }, { GEMINI_API_KEY: 'k' });
+
+  it('returns Vietnamese notes by phrase, dropping incomplete or unknown rows', async () => {
+    const sent = gemini({ items: [{ id: 1, meaning_vi: 'bù lại', usage_tip_vi: 'Đi với costs.' }, { id: 0, meaning_vi: '', usage_tip_vi: 'x' }, { id: 9, meaning_vi: 'a', usage_tip_vi: 'b' }] });
+    const out = await translate([{ phrase: 'curb', meaning: 'limit' }, { phrase: 'offset', tip: 'with costs' }]);
+    expect(out).toEqual({ status: 200, body: { items: [{ phrase: 'offset', meaning_vi: 'bù lại', usage_tip_vi: 'Đi với costs.' }] } });
+    expect(sent).toHaveLength(1);
+  });
+
+  it('limits the batch size and needs phrases', async () => {
+    expect((await translate([])).status).toBe(400);
+    expect((await translate(Array(41).fill({ phrase: 'x' }))).status).toBe(400);
+    expect((await translate([{ meaning: 'no phrase' }])).status).toBe(400);
+  });
+});

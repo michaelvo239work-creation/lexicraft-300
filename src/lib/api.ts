@@ -89,6 +89,11 @@ export async function reviewWriting(draft: string, essay: Essay): Promise<Writin
   return feedback;
 }
 
+/** Vietnamese meaning and usage guidance for up to 40 saved phrases or patterns. */
+export async function translateNotes(items: { phrase: string; meaning: string; tip: string }[]): Promise<{ phrase: string; meaning_vi: string; usage_tip_vi: string }[]> {
+  return (await post<{ items: { phrase: string; meaning_vi: string; usage_tip_vi: string }[] }>('/api/translate', { items })).items;
+}
+
 /** Lemmas to aim for when the essay came without a writing brief. */
 export function targetLemmas(essay: Essay): string[] {
   const all = essay.paragraphs.flatMap((p) => p.highlights.map((h) => (h.lemma || h.phrase).toLowerCase()));

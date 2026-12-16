@@ -1,16 +1,16 @@
 import { useCallback, useState } from 'react';
 import type { Essay, Mode, SessionRecord, SessionResult, Source } from './types';
-import { deleteEssay, deleteSource, isCompleted, recordCloze, recordCompletion, recordGame, recordGenerated, recordWriting, saveSource, essayId } from './lib/storage';
+import { deleteEssay, deleteSource, isCompleted, recordCloze, recordCompletion, recordGame, recordGenerated, recordWriting, saveSource, saveToolkit, applyVietnamese, essayId } from './lib/storage';
 import { useSync } from './lib/useSync';
 import { generateEssay } from './lib/api';
 import NewSession from './components/NewSession';
 import Workspace, { type Task } from './components/Workspace';
 import History from './components/History';
 import Bank from './components/Bank';
-import VerbQuiz from './components/VerbQuiz';
+import Toolkit from './components/Toolkit';
 import AccountMenu from './components/AccountMenu';
 
-type Tab = 'new' | 'practice' | 'history' | 'bank' | 'verbs';
+type Tab = 'new' | 'practice' | 'history' | 'bank' | 'toolkit';
 
 interface Active {
   essay: Essay;
@@ -25,7 +25,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'practice', label: 'Practice Studio' },
   { id: 'history', label: 'History Archive' },
   { id: 'bank', label: 'Collocation & Grammar Bank' },
-  { id: 'verbs', label: 'Irregular Verbs' },
+  { id: 'toolkit', label: 'Writing Toolkit' },
 ];
 
 export default function App() {
@@ -123,9 +123,9 @@ export default function App() {
           />
         )}
 
-        {tab === 'bank' && <Bank sessions={history} />}
+        {tab === 'bank' && <Bank sessions={history} toolkit={data.toolkit} onVietnamese={(found) => change((d) => applyVietnamese(d, found))} />}
 
-        {tab === 'verbs' && <VerbQuiz key={syncKey} />}
+        {tab === 'toolkit' && <Toolkit key={syncKey} toolkit={data.toolkit} onSave={(kind, items) => change((d) => saveToolkit(d, kind, items))} />}
       </main>
     </div>
   );

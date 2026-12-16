@@ -1,9 +1,11 @@
 import type { Essay } from '../types';
 import { CATEGORY_META } from '../types';
+import { patternsFor } from '../lib/patterns';
 
 /** Every collocation and grammar frame in one essay. Used in the workspace and the study sheet. */
 export function ReferenceContent({ essay }: { essay: Essay }) {
   const highlights = essay.paragraphs.flatMap((p) => p.highlights);
+  const patterns = patternsFor(essay);
   return (
     <div className="ref-grid">
       <section>
@@ -25,12 +27,12 @@ export function ReferenceContent({ essay }: { essay: Essay }) {
         </ul>
       </section>
       <section>
-        <h3 className="side-h">Grammar structures ({essay.grammar_structures.length})</h3>
-        {essay.grammar_structures.length === 0 ? (
-          <p className="muted small-text">No grammar notes for this essay.</p>
+        <h3 className="side-h">Core writing verbs &amp; patterns ({patterns.length})</h3>
+        {patterns.length === 0 ? (
+          <p className="muted small-text">No patterns for this essay.</p>
         ) : (
           <ul className="ref-list">
-            {essay.grammar_structures.map((g, i) => (
+            {patterns.map((g, i) => (
               <li key={i} className="grammar">
                 <span className="learned-phrase">{g.pattern}</span>
                 <span className="ref-example">“{g.example_from_essay}”</span>

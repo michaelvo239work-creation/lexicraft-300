@@ -91,12 +91,17 @@ Economist) generally block scraping too. In those cases paste the article text.
     A Pre-Submit Self-Check appears once you have written 25 words. Submit (`POST /api/review`) sends the facts, the
     chunks and your draft to an editor prompt: clarity score, line-by-line fixes tagged Characters & Actions,
     Conciseness, Punctuation & Rhythm, Fact Accuracy or C1 Vocabulary, used and missed chunks, and a polished rewrite.
-    The latest draft and feedback are saved with the essay and sync across devices.
-  - *Vocab & Grammar*: study sheet and cloze self-test.
+    After each review a 1-Sentence Drill asks you to retype the corrected sentence by hand and write one of your own
+    before you resubmit (it can be skipped). The latest draft and feedback are saved with the essay and sync.
+  - *Vocab & Grammar*: the essay's vocabulary, its core writing verbs and patterns, and a cloze self-test.
 - **History Archive**: search and filter by topic, date, source and completion; replay any task, or rewrite an older
   essay in the current plain style (the original is kept).
-- **Collocation & Grammar Bank**: everything learned, searchable; vocabulary CSV and Anki export.
-- **Irregular Verbs**: tap-to-answer quiz on the 116 verbs of the Cambridge English list.
+- **Collocation & Grammar Bank**: everything learned, searchable, plus 35 built-in Core Writing Verbs; CSV and Anki
+  export. Items from older essays can get Vietnamese meanings and usage notes with one click (`POST /api/translate`).
+- **Writing Toolkit**, each tab with JSON / CSV import and export (your edits and additions sync with your account):
+  - *Irregular Verbs*: tap-to-answer quiz on the 116 verbs of the Cambridge English list.
+  - *Minimum Grammar & 12 Connectors*: four rules of clear prose, connectors by function, quick checks and type-to-fix.
+  - *Core Analytical Verbs*: Vietnamese-to-English matching, fill in the blank and type-to-fix drills.
 
 ## Architecture
 

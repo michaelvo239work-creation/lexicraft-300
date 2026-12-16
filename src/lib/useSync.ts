@@ -26,7 +26,10 @@ const write = (k: string, v: string) => {
 };
 
 const fingerprint = (d: AppData) =>
-  [d.sources, d.history].map((list) => list.map((x) => `${x.id}@${x.updatedAt}`).sort().join()).join('|');
+  [
+    ...[d.sources, d.history].map((list) => list.map((x) => `${x.id}@${x.updatedAt}`).sort().join()),
+    Object.entries(d.toolkit ?? {}).map(([kind, s]) => `${kind}@${s?.updatedAt}`).sort().join(),
+  ].join('|');
 
 /**
  * Owns the app data. Local first: every change is cached at once and pushed shortly after.

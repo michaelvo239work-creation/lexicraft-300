@@ -1,4 +1,4 @@
-import type { AppData, ConfiguredSource, Essay, SessionRecord, SessionResult, Source, WritingAttempt } from '../types';
+import type { AppData, ConfiguredSource, Essay, SessionRecord, SessionResult, Source, ToolkitKind, WritingAttempt } from '../types';
 import { DEFAULT_SOURCES } from '../../shared/defaultSources.mjs';
 import { normalizeEssay } from './essay';
 
@@ -13,6 +13,7 @@ export const emptyData = (): AppData => ({
   sources: DEFAULT_SOURCES.map((s) => ({ ...s })),
   history: [],
   deleted: { sources: {}, history: {} },
+  toolkit: {},
 });
 
 export function essayId(essay: Essay): string {
@@ -36,6 +37,7 @@ export function cleanData(raw: Partial<AppData> | null | undefined): AppData {
     sources: Array.isArray(raw?.sources) ? raw.sources.filter((s) => s && s.id && s.url) : emptyData().sources,
     history,
     deleted: { sources: { ...raw?.deleted?.sources }, history: { ...raw?.deleted?.history } },
+    toolkit: { ...raw?.toolkit },
   };
 }
 
@@ -155,6 +157,38 @@ export function deleteEssay(data: AppData, id: string): AppData {
     history: data.history.filter((r) => r.id !== id),
     deleted: { ...data.deleted, history: { ...data.deleted.history, [id]: new Date().toISOString() } },
   };
+}
+
+/* ---------------- writing toolkit ---------------- */
+
+export const saveToolkit = (data: AppData, kind: ToolkitKind, items: object[]): AppData => ({
+  ...data,
+  toolkit: { ...data.toolkit, [kind]: { items, updatedAt: new Date().toISOString() } },
+});
+
+/** Fill in Vietnamese meaning and usage guidance, by lower-cased phrase or pattern. */
+export function applyVietnamese(data: AppData, found: Map<string, { meaning_vi: string; usage_tip_vi: string }>): AppData {
+  const now = new Date().toISOString();
+  const history = data.history.map((r) => {
+    let touched = false;
+    const paragraphs = r.essay.paragraphs.map((p) => ({
+      ...p,
+      highlights: p.highlights.map((h) => {
+        const hit = found.get(h.phrase.toLowerCase());
+        if (!hit) return h;
+        touched = true;
+        return { ...h, meaning: hit.meaning_vi, usage_tip: hit.usage_tip_vi };
+      }),
+    }));
+    const grammar_structures = r.essay.grammar_structures.map((g) => {
+      const hit = found.get(g.pattern.toLowerCase());
+      if (!hit) return g;
+      touched = true;
+      return { ...g, explanation: hit.meaning_vi, how_to_use: hit.usage_tip_vi };
+    });
+    return touched ? { ...r, essay: { ...r.essay, paragraphs, grammar_structures }, updatedAt: now } : r;
+  });
+  return { ...data, history };
 }
 
 /* ---------------- sources ---------------- */

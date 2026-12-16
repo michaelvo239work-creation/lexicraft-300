@@ -42,7 +42,7 @@ async function legacyHistory(env, userId) {
 async function load(env, userId) {
   const stored = await env.LEXICRAFT_KV.get(`state:${userId}`, 'json');
   if (stored) return stored;
-  return { sources: DEFAULT_SOURCES, history: await legacyHistory(env, userId), deleted: { sources: {}, history: {} } };
+  return { sources: DEFAULT_SOURCES, history: await legacyHistory(env, userId), deleted: { sources: {}, history: {} }, toolkit: {} };
 }
 
 export async function handleState(request, env) {

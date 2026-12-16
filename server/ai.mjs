@@ -36,14 +36,19 @@ Mix the kinds: at least 3 single verbs, at least 2 single nouns, at least 3 coll
 - "pos": verb | noun | collocation | transition.
 - "cefr_level": your honest estimate (B2, C1 or C2). "source_bank": Oxford 5000 | Cambridge EVP | AWL.
 - "meaning_vi": short, accurate Vietnamese meaning in this context, with full diacritics.
-- "writing_tip": one short, simple rule for using it, e.g. "curb + [negative trend], no preposition".
+- "usage_tip_vi": one short rule in Vietnamese (full diacritics) for using it, e.g. "Đi với thứ xấu đang tăng: curb inflation. Không cần giới từ.".
 - "practice_example": a new, simple sentence using the term in a different business or data context.
 
-GRAMMAR STRUCTURES (3 to 5)
-Sentence patterns the essay really uses that the learner can copy: "pattern" (frame with slots), "example_from_essay" (exact sentence or clause), "explanation" and "how_to_use" (plain English, max 25 words each).
+CORE WRITING VERBS AND PATTERNS (3 to 5)
+"writing_patterns": verbs or collocations this essay uses that the learner can reuse tomorrow. For each:
+- "pattern": the real verb plus a simple slot, e.g. "curb + [traffic / costs]" or "reveal + [that + clause]".
+- "meaning_vi": short Vietnamese meaning.
+- "usage_tip_vi": one short Vietnamese sentence on when and how to use it.
+- "example": the sentence from the essay that uses it, copied exactly.
+Never write abstract syntax formulas such as "[Subject] [verb] [object]", "S + V + O" or "[Noun phrase] + [participle]". No grammar terminology.
 
 OUTPUT
-Return ONLY one JSON object: { "essay": { "title", "word_count", "target_cefr": "C1", "paragraphs": ["...", "...", "..."] }, "source_summary": "one plain sentence about the input", "vocabulary_bank": [ { "term", "lemma", "pos", "cefr_level", "source_bank", "meaning_vi", "writing_tip", "practice_example" } ], "grammar_structures": [ { "pattern", "example_from_essay", "explanation", "how_to_use" } ] }. The title is short and plain.`;
+Return ONLY one JSON object: { "essay": { "title", "word_count", "target_cefr": "C1", "paragraphs": ["...", "...", "..."] }, "source_summary": "one plain sentence about the input", "vocabulary_bank": [ { "term", "lemma", "pos", "cefr_level", "source_bank", "meaning_vi", "usage_tip_vi", "practice_example" } ], "writing_patterns": [ { "pattern", "meaning_vi", "usage_tip_vi", "example" } ] }. The title is short and plain.`;
 
 const text_ = { type: 'STRING' };
 const object = (properties) => ({ type: 'OBJECT', properties, required: Object.keys(properties) });
@@ -57,10 +62,10 @@ const RESPONSE_SCHEMA = object({
     object({
       ...strings('term', 'lemma'),
       pos: { type: 'STRING', enum: ['verb', 'noun', 'collocation', 'transition'] },
-      ...strings('cefr_level', 'source_bank', 'meaning_vi', 'writing_tip', 'practice_example'),
+      ...strings('cefr_level', 'source_bank', 'meaning_vi', 'usage_tip_vi', 'practice_example'),
     }),
   ),
-  grammar_structures: list(object(strings('pattern', 'example_from_essay', 'explanation', 'how_to_use'))),
+  writing_patterns: list(object(strings('pattern', 'meaning_vi', 'usage_tip_vi', 'example'))),
 });
 
 const LESSON_PROMPT = `Role: You are an expert American writing coach for a Vietnamese learner (CEFR C1 / IELTS 7.5). You are given a finished essay and its vocabulary. Build practice material from it. Keep every English sentence plain, active and concrete.
@@ -69,7 +74,7 @@ SENTENCE BUILDERS (4 to 6, taken from different parts of the essay)
 Pick the sentences that teach the most. For each:
 - "target_sentence": copied character for character from the essay.
 - "chunks": 4 to 6 semantic chunks of at most 8 words. Joined with single spaces they must spell target_sentence exactly: same words, same order, nothing added or dropped. Keep names and noun phrases whole. The last chunk keeps the final punctuation.
-- "idea_flow_pattern": the sentence as slots, e.g. "[Actor] + [Action verb] + [Target] + [Metric]".
+- "idea_flow_pattern": the idea of this very sentence in Vietnamese, as Actor -> Action -> Impact filled with its real content, e.g. "Chính quyền -> bỏ vé xe buýt -> ngân sách thiếu hụt". Never an abstract formula like "[Subject] + [verb]" or "[Actor] + [Action verb]".
 - "slot_guide_vi": one or two short Vietnamese sentences saying what each slot does, so the learner can swap in new content.
 - "diagnostic_contrast": "clunky_before_example" (a wordy, passive or nominalized version of the same idea), "polished_after_example" (the tight active version, close to the essay sentence), "fix_reason_vi" (why it is better, in Vietnamese, one sentence).
 - "sentence_combining": "kernel_sentences" (2 or 3 short plain facts) and "combined_model" (one crisp sentence that joins them).

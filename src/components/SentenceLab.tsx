@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { Essay, SentenceBuilder } from '../types';
 import { checkOrder, shuffled, type Chunk } from '../lib/chunks';
+import { isAbstractPattern } from '../lib/patterns';
 
 /** Four exercises per essay sentence: rebuild it, see a before/after fix, combine short facts, write a new one. */
 export default function SentenceLab({ essay }: { essay: Essay }) {
@@ -125,7 +126,7 @@ function BuilderCard({ builder: b, last, onSolved, onNext }: { builder: Sentence
           <div className="game-notes" aria-live="polite">
             <strong>{solved === 'yes' ? 'Correct.' : 'Here is the sentence.'}</strong>
             <p className="game-sentence">{b.target_sentence}</p>
-            {b.idea_flow_pattern && <p className="lab-pattern">{b.idea_flow_pattern}</p>}
+            {b.idea_flow_pattern && !isAbstractPattern(b.idea_flow_pattern) && <p className="lab-pattern">{b.idea_flow_pattern}</p>}
             {b.slot_guide_vi && <p className="muted">{b.slot_guide_vi}</p>}
           </div>
         )}

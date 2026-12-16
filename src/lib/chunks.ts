@@ -1,5 +1,6 @@
 import type { Category, Essay, GrammarStructure } from '../types';
 import { prepareEssay, type PHighlight } from './essay';
+import { isAbstractPattern } from './patterns';
 
 /** Sentence Assembly Game: everything is derived from the essay JSON, no extra AI call. */
 export interface Chunk {
@@ -115,7 +116,7 @@ export function buildSentences(essay: Essay): GameSentence[] {
       highlights: highlights.filter((h) => tokens[h.startTok]?.sent === sent),
       grammar: essay.grammar_structures.filter((g) => {
         const ex = g.example_from_essay.replace(/[.!?]+$/, '').toLowerCase();
-        return ex.length > 8 && (text.toLowerCase().includes(ex) || ex.includes(text.replace(/[.!?]+$/, '').toLowerCase()));
+        return !isAbstractPattern(g.pattern) && ex.length > 8 && (text.toLowerCase().includes(ex) || ex.includes(text.replace(/[.!?]+$/, '').toLowerCase()));
       }),
     });
   }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { VERBS } from '../lib/verbs';
+import type { Verb } from '../lib/verbs';
 import {
   buildQuestions, filledSentence, formOf, loadStats, mergeStats, pickVerbs, pullStats, pushStats, recordAnswer, saveStats,
   sentenceFor, show, type Focus, type Kind, type Question, type VerbStats,
@@ -14,7 +14,7 @@ const FOCUS: { id: Focus; label: string; hint: string }[] = [
   { id: 'weak', label: 'My weak verbs', hint: 'Verbs you got wrong before' },
 ];
 
-export default function VerbQuiz() {
+export default function VerbQuiz({ verbs: VERBS }: { verbs: Verb[] }) {
   const [screen, setScreen] = useState<Screen>('setup');
   const [listView, setListView] = useState(false);
   const [kind, setKind] = useState<Kind>('sentence');
@@ -58,10 +58,10 @@ export default function VerbQuiz() {
     window.clearTimeout(pushTimer.current);
   }, []);
 
-  const weakCount = useMemo(() => VERBS.filter((v) => (stats[v.base]?.w ?? 0) > 0).length, [stats]);
+  const weakCount = useMemo(() => VERBS.filter((v) => (stats[v.base]?.w ?? 0) > 0).length, [stats, VERBS]);
   const practised = Object.keys(stats).length;
 
-  function start(verbs = pickVerbs(count, stats, focus), f: Focus = focus) {
+  function start(verbs = pickVerbs(count, stats, focus, VERBS), f: Focus = focus) {
     window.clearTimeout(advanceTimer.current);
     setQs(buildQuestions(verbs, kind, f));
     setI(0);
@@ -119,9 +119,8 @@ export default function VerbQuiz() {
       return !n || [v.base, v.past, v.pp].some((f) => f.toLowerCase().includes(n));
     });
     return (
-      <div className="page verbs">
-        <div className="page-head">
-          <h1 className="h1">Irregular verbs</h1>
+      <div className="verbs">
+        <div className="page-head verbs-head">
           <div className="seg-toggle">
             <button className={!listView ? 'on' : ''} onClick={() => setListView(false)}>Quiz</button>
             <button className={listView ? 'on' : ''} onClick={() => setListView(true)}>All {VERBS.length} verbs</button>
@@ -214,7 +213,7 @@ export default function VerbQuiz() {
   if (screen === 'result') {
     const pct = Math.round((score / qs.length) * 100);
     return (
-      <div className="page verbs">
+      <div className="verbs">
         <div className="card vq-result">
           <div className="vq-score">{score}<span> / {qs.length}</span></div>
           <p className="lead">{pct === 100 ? 'Perfect round.' : pct >= 80 ? 'Strong. Review the few below.' : pct >= 50 ? 'Getting there. Go again on the ones you missed.' : 'These need more repetition. Retry the missed ones.'}</p>
@@ -254,7 +253,7 @@ export default function VerbQuiz() {
   const right = picked !== null && picked === q.answer;
   const label = q.tense === 'past' ? 'past simple' : 'past participle';
   return (
-    <div className="page verbs">
+    <div className="verbs">
       <div className="vq-top">
         <button className="btn small ghost" onClick={() => setScreen('setup')}>Quit</button>
         <div className="vq-progress" role="progressbar" aria-valuemin={0} aria-valuemax={qs.length} aria-valuenow={i + 1}>

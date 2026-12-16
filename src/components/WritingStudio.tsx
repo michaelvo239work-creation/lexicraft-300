@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import type { Essay, VocabChunk, WritingAttempt, WritingFeedback } from '../types';
 import { reviewWriting, targetLemmas } from '../lib/api';
 import { essayId } from '../lib/storage';
+import { sameSentence } from '../lib/toolkit';
 
 interface Props {
   essay: Essay;
@@ -62,6 +63,8 @@ export default function WritingStudio({ essay, saved, onSubmitted }: Props) {
     }
   });
   const [feedback, setFeedback] = useState<WritingFeedback | null>(saved?.feedback ?? null);
+  // A new review asks for the 1-sentence drill first; feedback reopened from history does not.
+  const [drillDone, setDrillDone] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -100,6 +103,7 @@ export default function WritingStudio({ essay, saved, onSubmitted }: Props) {
     try {
       const fb = await reviewWriting(draft.trim(), essay);
       setFeedback(fb);
+      setDrillDone(!drillTarget(fb));
       onSubmitted({ draft: draft.trim(), feedback: fb, at: new Date().toISOString() });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not get feedback.');
@@ -188,25 +192,82 @@ export default function WritingStudio({ essay, saved, onSubmitted }: Props) {
         <span className="muted small-text">
           {words} words · {sentencesOf(draft)} sentences · {lines} lines
         </span>
-        <button className="btn primary big" onClick={submit} disabled={busy || words < MIN_WORDS}>
+        <button className="btn primary big" onClick={submit} disabled={busy || words < MIN_WORDS || !drillDone}>
           {busy ? 'Reading your draft…' : feedback ? 'Submit again' : 'Submit'}
         </button>
       </div>
       {words < MIN_WORDS && <p className="muted small-text">Write at least {MIN_WORDS} words to submit.</p>}
+      {!drillDone && <p className="muted small-text">Làm xong 1-Sentence Drill bên dưới (hoặc bấm Bỏ qua) để nộp lại.</p>}
       {error && (
         <p className="notice err" role="alert">
           {error}
         </p>
       )}
 
-      {feedback && <FeedbackView feedback={feedback} onUse={edit} />}
+      {feedback && <FeedbackView key={JSON.stringify(feedback.overall_verdict) + feedback.polished_model_version.text} feedback={feedback} onUse={edit} drillDone={drillDone} onDrillDone={() => setDrillDone(true)} />}
     </div>
   );
 }
 
 const STATUS_LABEL = { strong: 'Strong', needs_tightening: 'Tighten', grammar_or_punctuation_fix: 'Fix' } as const;
 
-function FeedbackView({ feedback: f, onUse }: { feedback: WritingFeedback; onUse: (text: string) => void }) {
+/** The sentence to retype: the first suggested fix, else the first sentence of the model rewrite. */
+export function drillTarget(f: WritingFeedback): string {
+  const fixLine = f.line_by_line_feedback.find((l) => l.status !== 'strong' && l.suggested_revision);
+  return fixLine?.suggested_revision || f.polished_model_version.text.match(/[^.!?]+[.!?]+(?=\s|$)/)?.[0].trim() || '';
+}
+
+function Drill({ target, onDone }: { target: string; onDone: () => void }) {
+  const [typed, setTyped] = useState('');
+  const [own, setOwn] = useState('');
+  const [finished, setFinished] = useState(false);
+  const copied = sameSentence(typed, target);
+  const ownOk = wordsOf(own) >= 4 && !sameSentence(own, target);
+  const noPaste = { onPaste: (e: React.SyntheticEvent) => e.preventDefault(), onDrop: (e: React.SyntheticEvent) => e.preventDefault() };
+
+  return (
+    <section className="drill-box" aria-label="1-sentence drill">
+      <h3>1-Sentence Drill (Gõ lại để nhớ)</h3>
+      <p className="drill-target">{target}</p>
+      <label className="drill-label" htmlFor="drill-copy">
+        1. Gõ lại câu trên bằng tay {copied && '✓'}
+      </label>
+      <textarea id="drill-copy" className="lab-input" rows={2} value={typed} onChange={(e) => setTyped(e.target.value)} disabled={copied || finished} spellCheck={false} autoCapitalize="off" autoCorrect="off" {...noPaste} />
+      {copied && (
+        <>
+          <label className="drill-label" htmlFor="drill-own">
+            2. Viết 1 câu ngắn của riêng bạn theo cùng kiểu {finished && '✓'}
+          </label>
+          <textarea id="drill-own" className="lab-input" rows={2} value={own} onChange={(e) => setOwn(e.target.value)} disabled={finished} spellCheck {...noPaste} />
+        </>
+      )}
+      {finished ? (
+        <p className="drill-ok">Xong. Bạn có thể sửa bài và nộp lại.</p>
+      ) : (
+        <div className="row">
+          {copied && (
+            <button className="btn primary" disabled={!ownOk} onClick={() => { setFinished(true); onDone(); }}>
+              Hoàn thành
+            </button>
+          )}
+          <button className="btn ghost small" onClick={onDone}>
+            Bỏ qua
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+interface FeedbackProps {
+  feedback: WritingFeedback;
+  onUse: (text: string) => void;
+  drillDone: boolean;
+  onDrillDone: () => void;
+}
+
+function FeedbackView({ feedback: f, onUse, drillDone, onDrillDone }: FeedbackProps) {
+  const target = drillTarget(f);
   const v = f.overall_verdict;
   return (
     <div className="feedback" aria-live="polite">
@@ -273,11 +334,13 @@ function FeedbackView({ feedback: f, onUse }: { feedback: WritingFeedback; onUse
               ))}
             </ul>
           )}
-          <button className="btn small" onClick={() => onUse(f.polished_model_version.text)}>
+          <button className="btn small" onClick={() => onUse(f.polished_model_version.text)} disabled={!drillDone}>
             Use as my new draft
           </button>
         </>
       )}
+
+      {target && <Drill target={target} onDone={onDrillDone} />}
 
       {f.next_micro_goal_vi && (
         <p className="fb-goal">

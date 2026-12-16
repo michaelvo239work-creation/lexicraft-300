@@ -9,6 +9,7 @@
  *   POST     /api/extract  { url }  -> { text }
  *   POST     /api/generate { text, sourceUrl? } -> { essay }
  *   POST     /api/review   { draft, context } -> { feedback }
+ *   POST     /api/translate { items: [{ phrase, meaning, tip }] } -> { items: [{ phrase, meaning_vi, usage_tip_vi }] }
  *   GET|PUT  /api/progress/verbs    irregular-verb quiz progress (D1)
  *
  * The Gemini key stays on the server and is never sent to the browser. Sync keys are stored only as hashes.
@@ -17,6 +18,7 @@ import { HttpError, json, readJson } from './http.mjs';
 import { MAX_SOURCE_CHARS, extractFromUrl } from './extract.mjs';
 import { fetchFeed } from './feed.mjs';
 import { generateEssay } from './ai.mjs';
+import { translateItems } from './translate.mjs';
 import { MAX_DRAFT_CHARS, MIN_DRAFT_WORDS, reviewWriting } from './review.mjs';
 import { handleProgress, handleState } from './state.mjs';
 import { handleAuth } from './auth.mjs';
@@ -78,6 +80,12 @@ export async function handleApi(request, env = {}) {
       if (text.length > MAX_DRAFT_CHARS) throw new HttpError(400, 'That draft is too long. Keep it under about 600 words.');
       const feedback = await reviewWriting({ apiKey, models: [...new Set([model, ...fallbacks])], context: context ?? {}, draft: text });
       return json(200, { feedback });
+    }
+
+    if (request.method === 'POST' && path === '/api/translate') {
+      if (!apiKey) throw new HttpError(503, 'GEMINI_API_KEY is not set. Add it to .env (local) or as a Worker secret (Cloudflare).');
+      const { items } = await readJson(request);
+      return json(200, { items: await translateItems({ apiKey, models: [...new Set([model, ...fallbacks])], items }) });
     }
 
     throw new HttpError(404, 'Not found.');

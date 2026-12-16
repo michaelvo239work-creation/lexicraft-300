@@ -167,6 +167,11 @@ export const CATEGORY_META: Record<Category, { label: string; blurb: string }> =
   syntactic_frame: { label: 'Transition', blurb: 'Transitions & sentence frames' },
 };
 
+export type ToolkitKind = 'verbs' | 'grammar' | 'core';
+
+/** The learner's own rows for each Writing Toolkit list; a section is replaced as a whole when it syncs. */
+export type Toolkit = Partial<Record<ToolkitKind, { items: object[]; updatedAt: string }>>;
+
 export interface Tombstones {
   sources: Record<string, string>;
   history: Record<string, string>;
@@ -177,4 +182,5 @@ export interface AppData {
   sources: ConfiguredSource[];
   history: SessionRecord[];
   deleted: Tombstones;
+  toolkit: Toolkit;
 }

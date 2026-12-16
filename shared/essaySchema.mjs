@@ -2,8 +2,10 @@
  * The "essay + vocabulary_bank" JSON format. The model writes it, the app imports and exports it.
  *
  * { essay: { title, word_count, target_cefr, paragraphs: [string] },
- *   vocabulary_bank: [{ term, lemma, pos, cefr_level, source_bank, meaning_vi, writing_tip,
- *                       context_sentence, practice_example }] }
+ *   vocabulary_bank: [{ term, lemma, pos, cefr_level, source_bank, meaning_vi, usage_tip_vi (or the older writing_tip),
+ *                       context_sentence, practice_example }],
+ *   writing_patterns: [{ pattern, meaning_vi, usage_tip_vi, example }]   (or the older grammar_structures)
+ * }
  */
 const str = (v) => String(v ?? '').trim();
 const strs = (v, max = 12) => (Array.isArray(v) ? v.map(str).filter(Boolean).slice(0, max) : []);
@@ -105,7 +107,7 @@ export function fromVocabFormat(raw) {
       phrase: term,
       category: str(v.pos),
       meaning: str(v.meaning_vi),
-      usage_tip: str(v.writing_tip),
+      usage_tip: str(v.usage_tip_vi) || str(v.writing_tip),
       lemma: str(v.lemma),
       cefr_level: str(v.cefr_level),
       source_bank: str(v.source_bank),
@@ -118,7 +120,9 @@ export function fromVocabFormat(raw) {
     source_url: str(raw.source_url),
     created_at: str(raw.created_at),
     paragraphs,
-    grammar_structures: raw.grammar_structures,
+    grammar_structures: Array.isArray(raw.writing_patterns)
+      ? raw.writing_patterns.map((w) => ({ pattern: str(w?.pattern), example_from_essay: plain(w?.example), explanation: str(w?.meaning_vi), how_to_use: str(w?.usage_tip_vi) }))
+      : raw.grammar_structures,
     sentence_builders: cleanBuilders(raw.sentence_builders, paragraphs.map((p) => p.text).join(' ')),
     writing_studio: cleanStudio(raw.writing_studio, paragraphs.map((p) => p.text).join(' ')),
   };

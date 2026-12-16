@@ -552,3 +552,42 @@ button.cloud-badge { cursor: pointer; font: inherit; font-size: 12px; }
 .selfcheck { background: var(--amber-bg); color: var(--amber-fg); border-radius: 10px; padding: 8px 12px; }
 .selfcheck summary { cursor: pointer; font-weight: 600; }
 .selfcheck ul { margin: 6px 0 0; padding-left: 20px; }
+
+/* ---------- Writing Toolkit, drills ---------- */
+.toolkit { display: grid; gap: 14px; }
+.toolkit .page-head { margin-bottom: 0; }
+.toolkit-tabs { flex-wrap: wrap; justify-self: start; max-width: 100%; }
+.verbs-head { justify-content: flex-start; }
+.io-box { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
+.io-box summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+.io-box summary .tag { margin-left: 8px; }
+.io-box p { margin: 8px 0; }
+.io-actions { flex-wrap: wrap; }
+.notice.ok { background: var(--emerald-bg); color: var(--emerald-fg); }
+.drill-modes { display: flex; flex-wrap: wrap; gap: 6px; }
+.drill-card { display: grid; gap: 14px; max-width: 720px; }
+.drill-body { display: grid; gap: 12px; }
+.drill-body p { margin: 0; }
+.drill-label { font-size: 13px; font-weight: 600; color: var(--muted); }
+.drill-q { font-family: var(--serif); font-size: 20px; line-height: 1.5; }
+.drill-options { display: grid; gap: 8px; }
+.drill-options .vq-option { text-align: left; height: auto; }
+.drill-input { flex: 1 1 200px; min-width: 0; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 10px; background: #fff; font-size: 16px; }
+.drill-body form.row { flex-wrap: wrap; }
+.drill-ok { color: var(--good); font-weight: 600; margin: 0; }
+.rule-grid, .connector-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.rule-card, .connector-card { padding: 16px 18px; }
+.rule-card h3, .connector-card h3 { margin: 0 0 8px; font-size: 16px; }
+.rule-card p { margin: 8px 0 0; font-size: 14px; }
+.rule-bad { color: var(--bad-fg); }
+.rule-good { color: var(--good); }
+.connector-card ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.connector-ex { display: block; font-family: var(--serif); font-size: 15px; color: var(--ink-2); }
+.verb-group .side-h { margin: 8px 0; }
+.verb-list { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.verb-pattern { display: block; width: fit-content; max-width: 100%; margin-top: 3px; font-size: 12.5px; background: #f3f0e8; border-radius: 6px; padding: 2px 7px; overflow-wrap: anywhere; }
+.core-tag { display: table; margin-top: 4px; font-size: 11px; }
+.vi-banner { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; background: var(--amber-bg); color: var(--amber-fg); border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; font-size: 14px; }
+.drill-box { display: grid; gap: 10px; border: 1px solid var(--amber-bd); background: #fffaf0; border-radius: 12px; padding: 14px 16px; }
+.drill-box h3 { margin: 0; font-size: 16px; }
+.drill-target { margin: 0; font-family: var(--serif); font-size: 17px; background: #fff; border-radius: 10px; padding: 10px 12px; user-select: none; -webkit-user-select: none; }
