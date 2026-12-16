@@ -38,7 +38,7 @@ export const toEssayJson = (essay: Essay) =>
     {
       essay: { title: essay.title, word_count: essay.word_count, target_cefr: 'C1', paragraphs: essay.paragraphs.map((p) => p.text) },
       vocabulary_bank: vocabularyOf(essay),
-      writing_patterns: essay.grammar_structures.map((g) => ({ pattern: g.pattern, meaning_vi: g.explanation, usage_tip_vi: g.how_to_use, example: g.example_from_essay })),
+      core_writing_verbs: essay.grammar_structures.map((g) => ({ pattern: g.pattern, meaning_vi: g.explanation, usage_tip_vi: g.how_to_use, example: g.example_from_essay })),
       sentence_builders: (essay.sentence_builders ?? []).map(({ end, chunks, ...b }) => ({
         ...b,
         chunks: chunks.map((c, i) => (i === chunks.length - 1 ? c + end : c)),

@@ -3,7 +3,7 @@ import type { ConfiguredSource, Essay, Source } from '../types';
 import { SAMPLE_ESSAY } from '../lib/sample';
 import { normalizeEssay } from '../lib/essay';
 import { isVocabFormat } from '../../shared/essaySchema.mjs';
-import { extractFromUrl, fetchFeed, generateEssay, getApiStatus, type ApiStatus, type FeedItem } from '../lib/api';
+import { extractFromUrl, fetchFeed, generateEssay, generateOriginalEssay, getApiStatus, type ApiStatus, type FeedItem } from '../lib/api';
 import SourcesManager from './SourcesManager';
 
 interface Props {
@@ -14,7 +14,10 @@ interface Props {
 }
 
 type Stage = 'idle' | 'extracting' | 'crafting';
-type InputMode = 'sources' | 'paste';
+type InputMode = 'sources' | 'paste' | 'ai';
+
+const SURPRISE = 'Surprise Me';
+const TOPICS = ['Global Economy', 'Tech & AI', 'Work & Productivity', 'Energy & Cities', SURPRISE];
 
 const isUrl = (s: string) => /^https?:\/\/\S+$/i.test(s.trim());
 
@@ -51,6 +54,8 @@ function importedEssay(text: string): Essay | null {
 export default function NewSession({ sources, onSaveSource, onDeleteSource, onReady }: Props) {
   const [inputMode, setInputMode] = useState<InputMode>('sources');
   const [input, setInput] = useState('');
+  const [topic, setTopic] = useState('');
+  const [chip, setChip] = useState(SURPRISE);
   const [sourceId, setSourceId] = useState(lastSource);
   const [items, setItems] = useState<Headline[]>([]);
   const [fetchedAt, setFetchedAt] = useState(0);
@@ -79,7 +84,7 @@ export default function NewSession({ sources, onSaveSource, onDeleteSource, onRe
   const usesFeed = isAll || source.type === 'rss';
   const chosen = items.find((i) => i.link === picked);
   const targetUrl = inputMode === 'paste' ? (pastedUrl ? trimmed : '') : usesFeed ? (chosen?.link ?? '') : source.url;
-  const ready = inputMode === 'paste' ? Boolean(trimmed) : Boolean(targetUrl);
+  const ready = inputMode === 'ai' || (inputMode === 'paste' ? Boolean(trimmed) : Boolean(targetUrl));
 
   /** Always asks the sites again, so the list is as fresh as their feeds. */
   async function loadHeadlines() {
@@ -133,6 +138,19 @@ export default function NewSession({ sources, onSaveSource, onDeleteSource, onRe
 
   async function generate() {
     setError('');
+    if (inputMode === 'ai') {
+      // A typed topic wins; otherwise the chip, and "Surprise Me" leaves the choice to the model.
+      const subject = topic.trim() || (chip === SURPRISE ? '' : chip);
+      try {
+        setStage('crafting');
+        onReady(await generateOriginalEssay(subject), { kind: 'ai', value: subject || SURPRISE }, chip === SURPRISE || topic.trim() ? undefined : chip);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Something went wrong.');
+      } finally {
+        setStage('idle');
+      }
+      return;
+    }
     if (imported) {
       onReady(imported, { kind: 'text', value: 'Imported essay' });
       return;
@@ -177,9 +195,30 @@ export default function NewSession({ sources, onSaveSource, onDeleteSource, onRe
           <button role="tab" aria-selected={inputMode === 'paste'} className={inputMode === 'paste' ? 'on' : ''} onClick={() => setInputMode('paste')}>
             Paste link or text
           </button>
+          <button role="tab" aria-selected={inputMode === 'ai'} className={inputMode === 'ai' ? 'on' : ''} onClick={() => setInputMode('ai')}>
+            AI Creativity
+          </button>
         </div>
 
-        {inputMode === 'sources' ? (
+        {inputMode === 'ai' ? (
+          <div>
+            <p className="ai-note">
+              AI tự viết một bài phân tích mới kiểu <em>The Economist</em> (250-300 từ) kèm từ vựng, Sentence Lab và Writing Studio. Số liệu do AI
+              viết, hãy tra lại trước khi trích dẫn.
+            </p>
+            <label className="field-label" htmlFor="topic">
+              Topic (optional)
+            </label>
+            <input id="topic" className="topic-input" value={topic} maxLength={200} disabled={busy} placeholder="e.g. why ports are automating" onChange={(e) => setTopic(e.target.value)} />
+            <div className="chips topic-chips" role="group" aria-label="Quick topics">
+              {TOPICS.map((t) => (
+                <button key={t} type="button" className={`chip ${!topic.trim() && chip === t ? 'on' : ''}`} aria-pressed={!topic.trim() && chip === t} disabled={busy} onClick={() => { setChip(t); setTopic(''); }}>
+                  {t}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : inputMode === 'sources' ? (
           <div className="source-picker">
             <label className="field-label" htmlFor="source">
               Source
@@ -250,7 +289,7 @@ export default function NewSession({ sources, onSaveSource, onDeleteSource, onRe
           </>
         )}
 
-        <details className="source-note">
+        {inputMode !== 'ai' && <details className="source-note">
           <summary>Which sources work well?</summary>
           <p>Open-access sources that usually allow reading:</p>
           <ul>
@@ -264,7 +303,7 @@ export default function NewSession({ sources, onSaveSource, onDeleteSource, onRe
             Paywalled or bot-protected sites such as NYT, WSJ or The Economist may block scraping. For those, copy the article text and use
             “Paste link or text”.
           </p>
-        </details>
+        </details>}
 
         {api === null && <p className="notice warn">The API is not reachable, so generation is unavailable. You can still load the sample essay.</p>}
         {api && !api.ai && (
@@ -292,7 +331,7 @@ export default function NewSession({ sources, onSaveSource, onDeleteSource, onRe
 
         <div className="row">
           <button className="btn primary big" disabled={busy || !ready} onClick={generate}>
-            {busy ? 'Working…' : imported ? 'Load imported essay' : 'Generate Essay'}
+            {busy ? 'Working…' : inputMode === 'ai' ? 'Generate Original Essay & Lesson' : imported ? 'Load imported essay' : 'Generate Essay'}
           </button>
           <button className="btn big" disabled={busy} onClick={() => onReady(normalizeEssay(SAMPLE_ESSAY), { kind: 'sample', value: 'Built-in sample essay' })}>
             Load Sample Essay

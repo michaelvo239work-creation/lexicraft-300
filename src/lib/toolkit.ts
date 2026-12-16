@@ -7,6 +7,7 @@ import { parseCsv, toCsv } from './csv';
 import { CORE_VERBS, type CoreVerb } from './coreVerbs';
 import { GRAMMAR_ITEMS, type GrammarItem } from './grammarKit';
 import { VERBS, type Verb } from './verbs';
+import { drillsFor, mergeDrills, readDrill, DRILL_COLUMNS } from './drills';
 
 type Row = Record<string, string>;
 
@@ -102,8 +103,10 @@ export function itemsFor<K extends ToolkitKind>(kind: K, toolkit: Toolkit | unde
 
 export function exportText(kind: ToolkitKind, toolkit: Toolkit | undefined, format: 'json' | 'csv'): { name: string; text: string; mime: string } {
   const spec = specOf(kind);
-  const items = itemsFor(kind, toolkit) as unknown as Row[];
-  const columns = spec.columns as string[];
+  // Saved AI exercises travel in the same file; their rows are the ones with a `drill` column filled in.
+  const drills = drillsFor(kind, toolkit).map(({ tab: _tab, ...d }) => d);
+  const items = [...itemsFor(kind, toolkit), ...drills] as unknown as Row[];
+  const columns = [...new Set([...(spec.columns as string[]), ...(drills.length ? DRILL_COLUMNS : [])])];
   return format === 'json'
     ? { name: `lexicraft-${spec.label}.json`, text: JSON.stringify(items, null, 2), mime: 'application/json;charset=utf-8' }
     : { name: `lexicraft-${spec.label}.csv`, text: toCsv([columns, ...items.map((it) => columns.map((c) => it[c] ?? ''))]), mime: 'text/csv;charset=utf-8' };
@@ -113,7 +116,7 @@ export function exportText(kind: ToolkitKind, toolkit: Toolkit | undefined, form
  * Read a JSON or CSV file into the section. Rows with a known key replace that row, new keys are added.
  * Returns the rows to store (only those that differ from the built-in list) and what happened.
  */
-export function importText<K extends ToolkitKind>(kind: K, toolkit: Toolkit | undefined, text: string): { items: ItemOf[K][]; added: number; changed: number; problems: string[] } {
+export function importText<K extends ToolkitKind>(kind: K, toolkit: Toolkit | undefined, text: string) {
   const spec = specOf(kind);
   const src = text.replace(/^﻿/, '').trim();
   let rows: unknown[];
@@ -133,8 +136,13 @@ export function importText<K extends ToolkitKind>(kind: K, toolkit: Toolkit | un
     rows = body.map((cells) => Object.fromEntries(cols.map((c, i) => [c, cells[i] ?? ''])));
   }
   if (rows.length > MAX_ROWS) throw new Error(`That file has ${rows.length} rows; the limit is ${MAX_ROWS}.`);
-  const { items, problems } = readRows(kind, rows);
-  if (!items.length) throw new Error(problems[0] ? `Nothing could be imported. ${problems[0]}.` : 'That file has no rows.');
+  const isDrill = (r: unknown) => !!r && typeof r === 'object' && !!String((r as Row).drill ?? '').trim();
+  const drillRows = rows.filter(isDrill).map((r) => readDrill(kind, r as Row));
+  const fresh = drillRows.flatMap((d) => (typeof d === 'string' ? [] : [d]));
+  const { items, problems } = readRows(kind, rows.filter((r) => !isDrill(r)));
+  problems.push(...drillRows.flatMap((d) => (typeof d === 'string' ? [`AI exercise: ${d}`] : [])));
+  if (!items.length && !fresh.length) throw new Error(problems[0] ? `Nothing could be imported. ${problems[0]}.` : 'That file has no rows.');
+  const drills = mergeDrills(toolkit, fresh);
 
   const same = (a: ItemOf[K] | undefined, b: ItemOf[K]) => !!a && spec.columns.every((c) => a[c as keyof ItemOf[K]] === b[c as keyof ItemOf[K]]);
   const before = new Map(itemsFor(kind, toolkit).map((it) => [String(it[spec.key]), it]));
@@ -148,7 +156,7 @@ export function importText<K extends ToolkitKind>(kind: K, toolkit: Toolkit | un
     next.set(k, it);
   }
   const builtIn = new Map(spec.builtIn.map((b) => [String(b[spec.key]), b]));
-  return { items: [...next.values()].filter((it) => !same(builtIn.get(String(it[spec.key])), it)), added, changed, problems };
+  return { items: [...next.values()].filter((it) => !same(builtIn.get(String(it[spec.key])), it)), added: added + drills.added, changed, problems, drills: drills.added ? drills.items : null };
 }
 
 /* ---------------- type-to-fix checking ---------------- */

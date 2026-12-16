@@ -7,7 +7,8 @@
  *   GET|POST /api/state?key=        -> { sources, history, deleted }   (Workers KV, merged on write)
  *   GET      /api/feed?url=         -> { items: [{ title, link, date }] }
  *   POST     /api/extract  { url }  -> { text }
- *   POST     /api/generate { text, sourceUrl? } -> { essay }
+ *   POST     /api/generate { text, sourceUrl? } or { mode: 'creative', topic? } -> { essay }
+ *   POST     /api/drill    { tab, mode, focus?, topic?, seed?, verbs?, avoid? } -> { items }
  *   POST     /api/review   { draft, context } -> { feedback }
  *   POST     /api/translate { items: [{ phrase, meaning, tip }] } -> { items: [{ phrase, meaning_vi, usage_tip_vi }] }
  *   GET|PUT  /api/progress/verbs    irregular-verb quiz progress (D1)
@@ -19,6 +20,7 @@ import { MAX_SOURCE_CHARS, extractFromUrl } from './extract.mjs';
 import { fetchFeed } from './feed.mjs';
 import { generateEssay } from './ai.mjs';
 import { translateItems } from './translate.mjs';
+import { generateDrill } from './drill.mjs';
 import { MAX_DRAFT_CHARS, MIN_DRAFT_WORDS, reviewWriting } from './review.mjs';
 import { handleProgress, handleState } from './state.mjs';
 import { handleAuth } from './auth.mjs';
@@ -63,10 +65,11 @@ export async function handleApi(request, env = {}) {
       if (!apiKey) {
         throw new HttpError(503, 'GEMINI_API_KEY is not set. Add it to .env (local) or as a Worker secret (Cloudflare).');
       }
-      const { text, sourceUrl } = await readJson(request);
-      const source = String(text ?? '').trim().slice(0, MAX_SOURCE_CHARS);
-      if (source.length < 10) throw new HttpError(400, 'Give a topic, some data or an article (at least 10 characters).');
-      const essay = await generateEssay({ apiKey, models: [...new Set([model, ...fallbacks])], text: source });
+      const { text, sourceUrl, mode, topic } = await readJson(request);
+      const creative = mode === 'creative';
+      const source = String((creative ? topic : text) ?? '').trim().slice(0, creative ? 300 : MAX_SOURCE_CHARS);
+      if (!creative && source.length < 10) throw new HttpError(400, 'Give a topic, some data or an article (at least 10 characters).');
+      const essay = await generateEssay({ apiKey, models: [...new Set([model, ...fallbacks])], text: source, creative });
       essay.source_url = typeof sourceUrl === 'string' ? sourceUrl.slice(0, 2000) : '';
       essay.created_at = new Date().toISOString();
       return json(200, { essay });
@@ -80,6 +83,12 @@ export async function handleApi(request, env = {}) {
       if (text.length > MAX_DRAFT_CHARS) throw new HttpError(400, 'That draft is too long. Keep it under about 600 words.');
       const feedback = await reviewWriting({ apiKey, models: [...new Set([model, ...fallbacks])], context: context ?? {}, draft: text });
       return json(200, { feedback });
+    }
+
+    if (request.method === 'POST' && path === '/api/drill') {
+      if (!apiKey) throw new HttpError(503, 'GEMINI_API_KEY is not set. Add it to .env (local) or as a Worker secret (Cloudflare).');
+      const body = await readJson(request);
+      return json(200, { items: await generateDrill({ apiKey, models: [...new Set([model, ...fallbacks])], body }) });
     }
 
     if (request.method === 'POST' && path === '/api/translate') {

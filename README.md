@@ -77,6 +77,7 @@ Economist) generally block scraping too. In those cases paste the article text.
 
 ## What's in it
 
+- **AI Creativity** (New Session): an original 250-300 word analytical article on a topic of your choice or a surprise one, with the full lesson. Its figures are written by the model and are not verified.
 - **New Session**: the newest headlines from all your feeds are fetched on every visit (or pick one source), or paste a
   link, article or topic. Pasting an exported essay JSON loads it without calling the AI.
 - **Practice Studio**, with a task switcher and a collapsible vocabulary and grammar reference:
@@ -96,12 +97,16 @@ Economist) generally block scraping too. In those cases paste the article text.
   - *Vocab & Grammar*: the essay's vocabulary, its core writing verbs and patterns, and a cloze self-test.
 - **History Archive**: search and filter by topic, date, source and completion; replay any task, or rewrite an older
   essay in the current plain style (the original is kept).
-- **Collocation & Grammar Bank**: everything learned, searchable, plus 35 built-in Core Writing Verbs; CSV and Anki
-  export. Items from older essays can get Vietnamese meanings and usage notes with one click (`POST /api/translate`).
-- **Writing Toolkit**, each tab with JSON / CSV import and export (your edits and additions sync with your account):
-  - *Irregular Verbs*: tap-to-answer quiz on the 116 verbs of the Cambridge English list.
-  - *Minimum Grammar & 12 Connectors*: four rules of clear prose, connectors by function, quick checks and type-to-fix.
-  - *Core Analytical Verbs*: Vietnamese-to-English matching, fill in the blank and type-to-fix drills.
+- **Vocabulary & Verb Bank**: every saved word and collocation with its Vietnamese meaning and usage note, searchable,
+  plus 35 built-in Core Writing Verbs; CSV and Anki export. Missing Vietnamese notes on older items are filled in when
+  the Bank opens (`POST /api/translate`). On phones the tables become cards.
+- **Writing Toolkit**, each tab with fill-in-the-blank and type-to-fix drills, a **Generate New AI Set** button
+  (`POST /api/drill`, grounded in your verb list, the chosen focus and a topic) and JSON / CSV import and export.
+  Your edits, additions and generated exercises sync with your account.
+  - *Irregular Verbs*: the 116 verbs of the Cambridge English list, with a tap-to-answer quiz.
+  - *Minimum Grammar & 12 Connectors*: four rules of clear prose, connectors by function, and quick checks.
+  - *Core Analytical Verbs*: adds Vietnamese-to-English matching.
+- **Core Verb Stream**: a ticker of the core verbs under the top bar. Tap a verb for its usage note and an example; it can be hidden.
 
 ## Architecture
 

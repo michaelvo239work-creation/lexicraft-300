@@ -9,6 +9,7 @@ import History from './components/History';
 import Bank from './components/Bank';
 import Toolkit from './components/Toolkit';
 import AccountMenu from './components/AccountMenu';
+import VerbStream from './components/VerbStream';
 
 type Tab = 'new' | 'practice' | 'history' | 'bank' | 'toolkit';
 
@@ -24,7 +25,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'new', label: 'New Session' },
   { id: 'practice', label: 'Practice Studio' },
   { id: 'history', label: 'History Archive' },
-  { id: 'bank', label: 'Collocation & Grammar Bank' },
+  { id: 'bank', label: 'Vocabulary & Verb Bank' },
   { id: 'toolkit', label: 'Writing Toolkit' },
 ];
 
@@ -74,6 +75,8 @@ export default function App() {
           </div>
         </div>
       </header>
+
+      <VerbStream toolkit={data.toolkit} />
 
       <main className="main">
         {tab === 'new' && (

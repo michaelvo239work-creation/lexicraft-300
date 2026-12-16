@@ -3,6 +3,8 @@ import { prepareEssay } from './essay';
 
 /** Old essays came with formulas like "[Subject] [verb] [object]"; they are no longer shown. */
 export const isAbstractPattern = (pattern: string) =>
+  // X / Y / Z placeholders, e.g. "If we are willing to X, Y will ..."
+  /(^|[\s[+,])[XYZ]($|[\s\]+,.])/.test(pattern) ||
   /\bsubject\b|\[\s*(verb|actor|s|v)\b|\bS\s*\+\s*V\b|main clause|noun phrase|participle|independent clause|dependent clause|adverbial|gerund|infinitive/i.test(pattern);
 
 const VIETNAMESE = /[ăâđêôơưàáạảãầấậẩẫằắặẳẵèéẹẻẽềếệểễìíịỉĩòóọỏõồốộổỗờớợởỡùúụủũừứựửữỳýỵỷỹ]/i;

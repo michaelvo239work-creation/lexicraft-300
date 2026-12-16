@@ -1,4 +1,4 @@
-import type { AppData, ConfiguredSource, Essay, SessionRecord, SessionResult, Source, ToolkitKind, WritingAttempt } from '../types';
+import type { AppData, ConfiguredSource, Essay, SessionRecord, SessionResult, Source, ToolkitSection, WritingAttempt } from '../types';
 import { DEFAULT_SOURCES } from '../../shared/defaultSources.mjs';
 import { normalizeEssay } from './essay';
 
@@ -161,7 +161,7 @@ export function deleteEssay(data: AppData, id: string): AppData {
 
 /* ---------------- writing toolkit ---------------- */
 
-export const saveToolkit = (data: AppData, kind: ToolkitKind, items: object[]): AppData => ({
+export const saveToolkit = (data: AppData, kind: ToolkitSection, items: object[]): AppData => ({
   ...data,
   toolkit: { ...data.toolkit, [kind]: { items, updatedAt: new Date().toISOString() } },
 });

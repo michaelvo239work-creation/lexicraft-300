@@ -49,7 +49,7 @@ function mergeList(a, b, tombstones) {
 /** Writing Toolkit lists: each section is one document, and the newest copy wins. */
 function mergeToolkit(a, b) {
   const out = {};
-  for (const kind of ['verbs', 'grammar', 'core']) {
+  for (const kind of ['verbs', 'grammar', 'core', 'drills']) {
     const valid = [a?.[kind], b?.[kind]].filter((s) => s && Array.isArray(s.items) && typeof s.updatedAt === 'string');
     if (!valid.length) continue;
     const win = valid.length === 1 || valid[0].updatedAt > valid[1].updatedAt ? valid[0] : valid[1];

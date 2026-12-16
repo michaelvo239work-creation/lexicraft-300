@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { drillTarget } from '../src/components/WritingStudio';
+import { shortMeaning } from '../src/components/VerbStream';
+import { coreDrills, drillsFor, grammarDrills, mergeDrills, readDrill, splitOptions, verbDrills, type DrillItem } from '../src/lib/drills';
 import { mergeState } from '../shared/merge.mjs';
 import { CORE_VERBS } from '../src/lib/coreVerbs';
 import { parseCsv, toCsv } from '../src/lib/csv';
@@ -69,6 +71,50 @@ describe('import and export', () => {
   });
 });
 
+describe('drills', () => {
+  const ai = readDrill('core', { drill: 'fix', tag: 'curb', prompt: 'A curbing of traffic was done by the city.', answer: 'The city curbed traffic.', hint_vi: 'chủ ngữ', why_vi: 'chủ động, gọn' }) as DrillItem;
+  const toolkit = stored('drills', mergeDrills(undefined, [ai]).items);
+
+  it('builds usable exercises from every built-in list', () => {
+    const all = [
+      ...(['match', 'blank', 'fix'] as const).flatMap((m) => coreDrills(m, CORE_VERBS)),
+      ...(['choice', 'blank', 'fix'] as const).flatMap((m) => grammarDrills(m, GRAMMAR_ITEMS)),
+      ...(['blank', 'fix'] as const).flatMap((m) => verbDrills(m, VERBS)),
+    ];
+    expect(grammarDrills('blank', GRAMMAR_ITEMS).length).toBeGreaterThanOrEqual(10);
+    for (const d of all) {
+      expect(typeof readDrill(d.tab, { ...d }), `${d.tab} ${d.drill} ${d.prompt}`).toBe('object');
+      if (d.drill === 'blank') expect(splitOptions(d.options), d.prompt).toContain(d.answer);
+      if (d.drill === 'fix') expect(d.prompt).not.toBe(d.answer);
+    }
+  });
+
+  it('saves generated exercises once, per tab', () => {
+    expect(drillsFor('core', toolkit)).toEqual([ai]);
+    expect(drillsFor('grammar', toolkit)).toEqual([]);
+    expect(mergeDrills(toolkit, [ai]).added).toBe(0);
+  });
+
+  for (const format of ['json', 'csv'] as const) {
+    it(`exports saved exercises with the list and imports them back (${format})`, () => {
+      const file = exportText('core', toolkit, format).text;
+      expect(importText('core', toolkit, file)).toMatchObject({ items: [], added: 0, changed: 0, problems: [], drills: null });
+      const fresh = importText('core', undefined, file);
+      expect(fresh).toMatchObject({ items: [], added: 1, changed: 0, problems: [] });
+      expect(fresh.drills).toEqual([ai]);
+    });
+  }
+
+  it('syncs the drills section', () => {
+    expect(mergeState(emptyData(), { toolkit }).toolkit).toEqual(toolkit);
+  });
+
+  it('keeps one short meaning for the verb stream', () => {
+    expect(shortMeaning('bù đắp, triệt tiêu')).toBe('bù đắp');
+    expect(shortMeaning('cho thấy')).toBe('cho thấy');
+  });
+});
+
 describe('toolkit sync', () => {
   it('keeps the newest copy of each section, and survives a client that sends none', () => {
     const a = { ...emptyData(), toolkit: { verbs: { items: [{ base: 'old' }], updatedAt: '2026-01-01' } } };
@@ -104,7 +150,7 @@ describe('patterns and Vietnamese notes', () => {
   const essay = normalizeEssay(SAMPLE_ESSAY);
 
   it('recognises abstract syntax formulas but not verb patterns', () => {
-    for (const p of ['[Subject] [verb] [object]', 'S + V + O', '[Noun phrase] + [participle]', '[Actor] + [Action verb] + [Target]']) expect(isAbstractPattern(p), p).toBe(true);
+    for (const p of ['[Subject] [verb] [object]', 'S + V + O', '[Noun phrase] + [participle]', '[Actor] + [Action verb] + [Target]', 'X is less about A than about B.', 'If we are willing to X, Y will ...']) expect(isAbstractPattern(p), p).toBe(true);
     for (const p of ['curb + [traffic]', 'reveal + [that + clause]', 'weigh + [A] + against + [B]']) expect(isAbstractPattern(p), p).toBe(false);
   });
 

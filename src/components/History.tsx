@@ -16,6 +16,7 @@ const fmtDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { y
 function host(rec: SessionRecord): string {
   if (rec.source.kind === 'sample') return 'Sample essay';
   if (rec.source.kind === 'text') return 'Pasted text';
+  if (rec.source.kind === 'ai') return 'AI Creativity';
   try {
     return new URL(rec.source.value).hostname.replace(/^www\./, '');
   } catch {

@@ -100,7 +100,7 @@ export interface Essay {
 }
 
 export interface Source {
-  kind: 'url' | 'text' | 'sample';
+  kind: 'url' | 'text' | 'sample' | 'ai';
   value: string;
 }
 
@@ -170,7 +170,8 @@ export const CATEGORY_META: Record<Category, { label: string; blurb: string }> =
 export type ToolkitKind = 'verbs' | 'grammar' | 'core';
 
 /** The learner's own rows for each Writing Toolkit list; a section is replaced as a whole when it syncs. */
-export type Toolkit = Partial<Record<ToolkitKind, { items: object[]; updatedAt: string }>>;
+export type ToolkitSection = ToolkitKind | 'drills';
+export type Toolkit = Partial<Record<ToolkitSection, { items: object[]; updatedAt: string }>>;
 
 export interface Tombstones {
   sources: Record<string, string>;

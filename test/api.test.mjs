@@ -227,3 +227,71 @@ describe('/api/translate', () => {
     expect((await translate([{ meaning: 'no phrase' }])).status).toBe(400);
   });
 });
+
+describe('/api/drill', () => {
+  const drill = (body) => post('/api/drill', body, { GEMINI_API_KEY: 'k' });
+  const model = (items) => {
+    const sent = [];
+    vi.stubGlobal('fetch', async (_url, init) => {
+      sent.push(JSON.parse(init.body));
+      return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ items }) }] } }] });
+    });
+    return sent;
+  };
+
+  it('grounds the request in the verb list, focus, topic and seed, and maps type-to-fix items', async () => {
+    const items = Array.from({ length: 8 }, (_, i) => ({ draft: `A cut of fares ${i} was made by the city.`, tag: 'curb', hint_vi: 'chủ ngữ', model_fix: `The city cut fares ${i}.`, why_vi: 'chủ động' }));
+    const sent = model(items);
+    const out = await drill({ tab: 'core', mode: 'fix', focus: 'All verbs', topic: 'energy', seed: 's1', verbs: ['curb', 'bolster'], avoid: ['Old sentence.'] });
+    expect(out.status).toBe(200);
+    expect(out.body.items).toHaveLength(8);
+    expect(out.body.items[0]).toEqual({ prompt: 'A cut of fares 0 was made by the city.', options: [], answer: 'The city cut fares 0.', tag: 'curb', hint_vi: 'chủ ngữ', why_vi: 'chủ động' });
+    expect(sent).toHaveLength(1);
+    const user = sent[0].contents[0].parts[0].text;
+    for (const part of ['"topic":"energy"', '"seed":"s1"', '"verbs":["curb","bolster"]', '"focus":"All verbs"', 'Old sentence.']) expect(user).toContain(part);
+    expect(sent[0].systemInstruction.parts[0].text).toMatch(/TYPE TO FIX/);
+  });
+
+  it('drops blanks without exactly one gap or whose answer is not an option', async () => {
+    const good = (i) => ({ sentence: `The port ____ delays in year ${i}.`, tag: 'ease', options: ['eased', 'fueled', 'argued'], answer: 'Eased', hint_vi: 'giảm', explanation_vi: 'hợp nghĩa' });
+    model([...Array.from({ length: 6 }, (_, i) => good(i)), { ...good(9), sentence: 'No gap here.' }, { ...good(10), answer: 'missing' }]);
+    const out = await drill({ tab: 'grammar', mode: 'blank' });
+    expect(out.body.items).toHaveLength(6);
+    expect(out.body.items[0]).toMatchObject({ prompt: 'The port ___ delays in year 0.', answer: 'eased' });
+  });
+
+  it('tries once more when the batch is thin, and fails cleanly when nothing is usable', async () => {
+    const sent = model([{ question: 'Which is right?', tag: 't', options: ['only one'], answer: 'only one', explanation_vi: '' }]);
+    const out = await drill({ tab: 'grammar', mode: 'choice' });
+    expect(sent).toHaveLength(2);
+    expect(out.status).toBe(502);
+  });
+
+  it('refuses a mode the tab does not have', async () => {
+    expect((await drill({ tab: 'verbs', mode: 'match' })).status).toBe(400);
+    expect((await drill({ tab: '__proto__', mode: 'fix' })).status).toBe(400);
+  });
+});
+
+describe('/api/generate in creative mode', () => {
+  it('writes an original article on the topic, with the lesson attached', async () => {
+    const sent = gemini(draft());
+    const out = await post('/api/generate', { mode: 'creative', topic: 'Energy & Cities' }, { GEMINI_API_KEY: 'k' });
+    expect(out.status).toBe(200);
+    const system = sent[0].systemInstruction.parts[0].text;
+    expect(system).toMatch(/The Economist/);
+    expect(system).toMatch(/Never invent a study, a quote/);
+    expect(system).toMatch(/core_writing_verbs/);
+    expect(system).not.toMatch(/Paraphrase; do not copy sentences from the source/);
+    expect(sent[0].contents[0].parts[0].text).toMatch(/^TOPIC: Energy & Cities\nANGLE/);
+    expect(out.body.essay.sentence_builders).toHaveLength(3);
+    expect(out.body.essay.writing_studio.source_facts).toHaveLength(2);
+  });
+
+  it('needs no topic', async () => {
+    const sent = gemini(draft());
+    const out = await post('/api/generate', { mode: 'creative' }, { GEMINI_API_KEY: 'k' });
+    expect(out.status).toBe(200);
+    expect(sent[0].contents[0].parts[0].text).toMatch(/TOPIC: your choice/);
+  });
+});

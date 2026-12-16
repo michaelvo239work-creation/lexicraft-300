@@ -48,6 +48,7 @@ export default function Workspace({ essay, source, initialTask, initialMode, onC
         <div>
           <h1 className="studio-title">{essay.title}</h1>
           {essay.source_summary && <p className="studio-sub">{essay.source_summary}</p>}
+          {source.kind === 'ai' && <p className="studio-ai">Bài do AI viết. Số liệu và tên riêng chưa được kiểm chứng, hãy tra lại trước khi trích dẫn.</p>}
           {essay.source_url && (
             <a className="small-text" href={essay.source_url} target="_blank" rel="noreferrer noopener">
               Original article

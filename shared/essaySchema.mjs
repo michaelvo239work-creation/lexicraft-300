@@ -4,7 +4,7 @@
  * { essay: { title, word_count, target_cefr, paragraphs: [string] },
  *   vocabulary_bank: [{ term, lemma, pos, cefr_level, source_bank, meaning_vi, usage_tip_vi (or the older writing_tip),
  *                       context_sentence, practice_example }],
- *   writing_patterns: [{ pattern, meaning_vi, usage_tip_vi, example }]   (or the older grammar_structures)
+ *   core_writing_verbs: [{ pattern, meaning_vi, usage_tip_vi, example }]   (or the older writing_patterns / grammar_structures)
  * }
  */
 const str = (v) => String(v ?? '').trim();
@@ -120,8 +120,8 @@ export function fromVocabFormat(raw) {
     source_url: str(raw.source_url),
     created_at: str(raw.created_at),
     paragraphs,
-    grammar_structures: Array.isArray(raw.writing_patterns)
-      ? raw.writing_patterns.map((w) => ({ pattern: str(w?.pattern), example_from_essay: plain(w?.example), explanation: str(w?.meaning_vi), how_to_use: str(w?.usage_tip_vi) }))
+    grammar_structures: Array.isArray(raw.core_writing_verbs ?? raw.writing_patterns)
+      ? (raw.core_writing_verbs ?? raw.writing_patterns).map((w) => ({ pattern: str(w?.pattern), example_from_essay: plain(w?.example), explanation: str(w?.meaning_vi), how_to_use: str(w?.usage_tip_vi) }))
       : raw.grammar_structures,
     sentence_builders: cleanBuilders(raw.sentence_builders, paragraphs.map((p) => p.text).join(' ')),
     writing_studio: cleanStudio(raw.writing_studio, paragraphs.map((p) => p.text).join(' ')),

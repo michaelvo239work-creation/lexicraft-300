@@ -1,4 +1,5 @@
-import type { Essay, WritingFeedback } from '../types';
+import type { Essay, ToolkitKind, WritingFeedback } from '../types';
+import { drillId, type DrillItem, type DrillMode } from './drills';
 import { normalizeEssay } from './essay';
 
 export interface ApiStatus {
@@ -87,6 +88,28 @@ export async function reviewWriting(draft: string, essay: Essay): Promise<Writin
     },
   });
   return feedback;
+}
+
+/** "AI Creativity": an original article and its lesson, on the given topic or one the model picks. */
+export async function generateOriginalEssay(topic: string): Promise<Essay> {
+  const { essay } = await post<{ essay: unknown }>('/api/generate', { mode: 'creative', topic });
+  return normalizeEssay(essay);
+}
+
+export interface DrillRequest {
+  tab: ToolkitKind;
+  mode: DrillMode;
+  focus: string;
+  topic: string;
+  seed: string;
+  verbs: string[];
+  avoid: string[];
+}
+
+/** A fresh batch of AI exercises for one Writing Toolkit drill. */
+export async function generateDrills(req: DrillRequest): Promise<DrillItem[]> {
+  const { items } = await post<{ items: { prompt: string; options: string[]; answer: string; tag: string; hint_vi: string; why_vi: string }[] }>('/api/drill', req);
+  return items.map((it) => ({ ...it, id: drillId(req.tab, req.mode, it.prompt), tab: req.tab, drill: req.mode, options: it.options.join(' | ') }));
 }
 
 /** Vietnamese meaning and usage guidance for up to 40 saved phrases or patterns. */
