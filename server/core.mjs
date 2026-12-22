@@ -7,7 +7,7 @@
  *   GET|POST /api/state?key=        -> { sources, history, deleted }   (Workers KV, merged on write)
  *   GET      /api/feed?url=         -> { items: [{ title, link, date }] }
  *   POST     /api/extract  { url }  -> { text }
- *   POST     /api/generate { text, sourceUrl? } or { mode: 'creative', topic? } -> { essay }
+ *   POST     /api/generate { text, sourceUrl? } or { mode: 'creative', user_prompt?, steering_angle?, preset_category? } -> { essay }
  *   POST     /api/drill    { tab, mode, focus?, topic?, seed?, verbs?, avoid? } -> { items }
  *   POST     /api/review   { draft, context } -> { feedback }
  *   POST     /api/translate { items: [{ phrase, meaning, tip }] } -> { items: [{ phrase, meaning_vi, usage_tip_vi }] }
@@ -18,7 +18,7 @@
 import { HttpError, json, readJson } from './http.mjs';
 import { MAX_SOURCE_CHARS, extractFromUrl } from './extract.mjs';
 import { fetchFeed } from './feed.mjs';
-import { generateEssay } from './ai.mjs';
+import { PRESETS, generateEssay } from './ai.mjs';
 import { translateItems } from './translate.mjs';
 import { generateDrill } from './drill.mjs';
 import { MAX_DRAFT_CHARS, MIN_DRAFT_WORDS, reviewWriting } from './review.mjs';
@@ -65,9 +65,15 @@ export async function handleApi(request, env = {}) {
       if (!apiKey) {
         throw new HttpError(503, 'GEMINI_API_KEY is not set. Add it to .env (local) or as a Worker secret (Cloudflare).');
       }
-      const { text, sourceUrl, mode, topic } = await readJson(request);
-      const creative = mode === 'creative';
-      const source = String((creative ? topic : text) ?? '').trim().slice(0, creative ? 300 : MAX_SOURCE_CHARS);
+      const body = await readJson(request);
+      const { text, sourceUrl } = body;
+      const clip = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+      // Custom Prompt Studio: what to learn, an optional angle and a preset track. `topic` is the older single field.
+      const creative =
+        body.mode === 'creative'
+          ? { prompt: clip(body.user_prompt ?? body.topic, 1500), angle: clip(body.steering_angle, 400), preset: PRESETS.includes(body.preset_category) ? body.preset_category : '' }
+          : null;
+      const source = creative ? '' : String(text ?? '').trim().slice(0, MAX_SOURCE_CHARS);
       if (!creative && source.length < 10) throw new HttpError(400, 'Give a topic, some data or an article (at least 10 characters).');
       const essay = await generateEssay({ apiKey, models: [...new Set([model, ...fallbacks])], text: source, creative });
       essay.source_url = typeof sourceUrl === 'string' ? sourceUrl.slice(0, 2000) : '';

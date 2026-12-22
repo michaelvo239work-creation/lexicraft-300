@@ -4,6 +4,7 @@ import { SAMPLE_ESSAY } from '../lib/sample';
 import { normalizeEssay } from '../lib/essay';
 import { isVocabFormat } from '../../shared/essaySchema.mjs';
 import { extractFromUrl, fetchFeed, generateEssay, generateOriginalEssay, getApiStatus, type ApiStatus, type FeedItem } from '../lib/api';
+import { PRESETS, nextPrompt } from '../lib/presets';
 import SourcesManager from './SourcesManager';
 
 interface Props {
@@ -16,8 +17,6 @@ interface Props {
 type Stage = 'idle' | 'extracting' | 'crafting';
 type InputMode = 'sources' | 'paste' | 'ai';
 
-const SURPRISE = 'Surprise Me';
-const TOPICS = ['Global Economy', 'Tech & AI', 'Work & Productivity', 'Energy & Cities', SURPRISE];
 
 const isUrl = (s: string) => /^https?:\/\/\S+$/i.test(s.trim());
 
@@ -54,8 +53,11 @@ function importedEssay(text: string): Essay | null {
 export default function NewSession({ sources, onSaveSource, onDeleteSource, onReady }: Props) {
   const [inputMode, setInputMode] = useState<InputMode>('sources');
   const [input, setInput] = useState('');
-  const [topic, setTopic] = useState('');
-  const [chip, setChip] = useState(SURPRISE);
+  const [prompt, setPrompt] = useState('');
+  const [angle, setAngle] = useState('');
+  const [preset, setPreset] = useState('');
+  // What the box held before a preset replaced it, so a tap never costs the learner their own text.
+  const [replaced, setReplaced] = useState<string | null>(null);
   const [sourceId, setSourceId] = useState(lastSource);
   const [items, setItems] = useState<Headline[]>([]);
   const [fetchedAt, setFetchedAt] = useState(0);
@@ -139,11 +141,12 @@ export default function NewSession({ sources, onSaveSource, onDeleteSource, onRe
   async function generate() {
     setError('');
     if (inputMode === 'ai') {
-      // A typed topic wins; otherwise the chip, and "Surprise Me" leaves the choice to the model.
-      const subject = topic.trim() || (chip === SURPRISE ? '' : chip);
+      const track = PRESETS.find((p) => p.id === preset);
+      const request = prompt.trim();
       try {
         setStage('crafting');
-        onReady(await generateOriginalEssay(subject), { kind: 'ai', value: subject || SURPRISE }, chip === SURPRISE || topic.trim() ? undefined : chip);
+        const essay = await generateOriginalEssay({ prompt: request, angle: angle.trim(), preset });
+        onReady(essay, { kind: 'ai', value: (request || track?.label || 'Random Deep-Dive').slice(0, 160) }, track?.label);
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Something went wrong.');
       } finally {
@@ -184,8 +187,11 @@ export default function NewSession({ sources, onSaveSource, onDeleteSource, onRe
       <div className="card new-card">
         <h1 className="h1">Build writing muscle memory</h1>
         <p className="lead">
-          Pick a saved source or paste a link or text. LexiCraft rewrites it as a short, clear essay (250-300 words), picks vocabulary with
-          Vietnamese meanings, and trains you to use it.
+          Pick a saved source, paste a link or text, or tell the AI what you want to learn. LexiCraft turns it into a clear essay,
+          picks vocabulary with Vietnamese meanings, and trains you to use it.
+        </p>
+        <p className="length-note">
+          Flexible length (as deep as the topic needs) · <span lang="vi">Độ dài linh hoạt theo độ sâu kiến thức</span>
         </p>
 
         <div className="seg-toggle" role="tablist" aria-label="Input type">
@@ -201,22 +207,62 @@ export default function NewSession({ sources, onSaveSource, onDeleteSource, onRe
         </div>
 
         {inputMode === 'ai' ? (
-          <div>
+          <div className="prompt-studio">
             <p className="ai-note">
-              AI tự viết một bài phân tích mới kiểu <em>The Economist</em> (250-300 từ) kèm từ vựng, Sentence Lab và Writing Studio. Số liệu do AI
-              viết, hãy tra lại trước khi trích dẫn.
+              AI viết một bài dạy bạn đúng điều bạn muốn học: mô hình tư duy, quy trình từng bước hoặc cách trả lời phỏng vấn, kèm từ vựng, Sentence
+              Lab và Writing Studio. Độ dài linh hoạt theo độ sâu kiến thức. Số liệu do AI viết, hãy tra lại trước khi trích dẫn.
             </p>
-            <label className="field-label" htmlFor="topic">
-              Topic (optional)
-            </label>
-            <input id="topic" className="topic-input" value={topic} maxLength={200} disabled={busy} placeholder="e.g. why ports are automating" onChange={(e) => setTopic(e.target.value)} />
-            <div className="chips topic-chips" role="group" aria-label="Quick topics">
-              {TOPICS.map((t) => (
-                <button key={t} type="button" className={`chip ${!topic.trim() && chip === t ? 'on' : ''}`} aria-pressed={!topic.trim() && chip === t} disabled={busy} onClick={() => { setChip(t); setTopic(''); }}>
-                  {t}
+            <div className="field-label" id="preset-label">
+              Start from a track
+            </div>
+            <div className="chips preset-row" role="group" aria-labelledby="preset-label">
+              {PRESETS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={`chip ${preset === p.id ? 'on' : ''}`}
+                  aria-pressed={preset === p.id}
+                  disabled={busy}
+                  onClick={() => {
+                    if (prompt.trim()) setReplaced(prompt);
+                    setPreset(p.id);
+                    setPrompt(nextPrompt(p, prompt));
+                  }}
+                >
+                  {p.label}
                 </button>
               ))}
             </div>
+            {replaced !== null && (
+              <button type="button" className="link-btn" onClick={() => { setPrompt(replaced); setReplaced(null); }}>
+                Hoàn tác: quay lại nội dung bạn đã gõ
+              </button>
+            )}
+            <label className="field-label" htmlFor="prompt">
+              Topic / Custom Prompt
+            </label>
+            <textarea
+              id="prompt"
+              className="prompt-box"
+              rows={5}
+              value={prompt}
+              maxLength={1500}
+              disabled={busy}
+              placeholder="Describe what you want to learn and write about (e.g., 'How to answer a difficult stakeholder conflict behavioral question in a Business Analyst interview using STAR', or 'Step-by-step mindset for solving an Excel problem when you forget the formula')..."
+              onChange={(e) => { setPrompt(e.target.value); setReplaced(null); }}
+            />
+            <label className="field-label" htmlFor="angle">
+              Steering / Angle (optional)
+            </label>
+            <input
+              id="angle"
+              className="topic-input"
+              value={angle}
+              maxLength={400}
+              disabled={busy}
+              placeholder="Optional: How should the essay frame this? (e.g., 'Focus on root-cause thinking', 'Include 1 realistic workplace scenario', 'Write as an action guide', 'Compare rookie vs. senior mindset')"
+              onChange={(e) => setAngle(e.target.value)}
+            />
           </div>
         ) : inputMode === 'sources' ? (
           <div className="source-picker">
@@ -331,7 +377,7 @@ export default function NewSession({ sources, onSaveSource, onDeleteSource, onRe
 
         <div className="row">
           <button className="btn primary big" disabled={busy || !ready} onClick={generate}>
-            {busy ? 'Working…' : inputMode === 'ai' ? 'Generate Original Essay & Lesson' : imported ? 'Load imported essay' : 'Generate Essay'}
+            {busy ? 'Working…' : inputMode === 'ai' ? 'Generate Custom Essay & Lesson' : imported ? 'Load imported essay' : 'Generate Essay'}
           </button>
           <button className="btn big" disabled={busy} onClick={() => onReady(normalizeEssay(SAMPLE_ESSAY), { kind: 'sample', value: 'Built-in sample essay' })}>
             Load Sample Essay

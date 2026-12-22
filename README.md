@@ -1,7 +1,7 @@
 # LexiCraft 300
 
 Micro-essay learning and practice. Pick a saved source (link or RSS feed) or paste a URL or text, get a
-250-300 word essay in plain, clear English with a vocabulary bank (Vietnamese meanings, usage tips, examples) and grammar notes, then
+essay in plain, clear English (as long as the topic needs) with a vocabulary bank (Vietnamese meanings, usage tips, examples) and grammar notes, then
 type it, rebuild it from blocks, or quiz yourself on it. Essays and sources sync across devices.
 
 ## Run locally
@@ -77,7 +77,7 @@ Economist) generally block scraping too. In those cases paste the article text.
 
 ## What's in it
 
-- **AI Creativity** (New Session): an original 250-300 word analytical article on a topic of your choice or a surprise one, with the full lesson. Its figures are written by the model and are not verified.
+- **AI Creativity** (New Session, the Custom Prompt Studio): describe what you want to learn, optionally steer the angle or start from a track (BA Interview & Behavioral, Office & Excel Mindset, Workplace Soft Skills, Coding & Problem Decomposition, Random Deep-Dive). The AI writes an essay that teaches a mental model, workflow or interview approach, with the full lesson; interview requests get a Situation -> Tension -> Action -> Result flow in the Writing Studio. Essays in every mode have a flexible length (about 250 to 650 words, as deep as the topic needs). Figures are written by the model and are not verified.
 - **New Session**: the newest headlines from all your feeds are fetched on every visit (or pick one source), or paste a
   link, article or topic. Pasting an exported essay JSON loads it without calling the AI.
 - **Practice Studio**, with a task switcher and a collapsible vocabulary and grammar reference:

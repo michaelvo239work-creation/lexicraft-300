@@ -709,3 +709,18 @@ button.cloud-badge { cursor: pointer; font: inherit; font-size: 12px; }
     border-radius: 18px 18px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom));
   }
 }
+
+/* ---------- Custom Prompt Studio ---------- */
+.length-note { margin: -8px 0 16px; font-size: 13px; color: var(--muted); }
+.prompt-studio { display: grid; gap: 8px; }
+.prompt-studio .field-label { margin: 6px 0 0; }
+.preset-row { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.preset-row::-webkit-scrollbar { display: none; }
+.preset-row .chip { flex: none; white-space: nowrap; }
+.prompt-box { width: 100%; min-height: 110px; padding: 12px; border: 1px solid var(--line-2); border-radius: 10px; background: #fff; font-size: 16px; line-height: 1.5; resize: vertical; }
+.topic-input { font-size: 16px; }
+.link-btn { justify-self: start; border: 0; background: none; padding: 4px 0; font-size: 13px; color: var(--sky-fg); text-decoration: underline; cursor: pointer; }
+@media (max-width: 767px) {
+  .new-card .row .btn.big { flex: 1 1 100%; min-height: 44px; }
+  .link-btn { min-height: 44px; }
+}

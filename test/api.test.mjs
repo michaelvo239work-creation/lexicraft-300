@@ -273,25 +273,70 @@ describe('/api/drill', () => {
   });
 });
 
-describe('/api/generate in creative mode', () => {
-  it('writes an original article on the topic, with the lesson attached', async () => {
+describe('essay length', () => {
+  const sized = (n, each) => ({ ...draft(), essay: { title: 'T', paragraphs: Array.from({ length: n }, (_, i) => paragraph(i, filler(each))) } });
+
+  it('keeps a long, deep essay without asking for a rewrite, and no prompt sets a 250-300 word quota', async () => {
+    const sent = gemini(sized(5, 35));
+    const out = await generate();
+    expect(sent).toHaveLength(1);
+    expect(out.body.essay.paragraphs).toHaveLength(5);
+    const system = sent[0].systemInstruction.parts[0].text;
+    expect(system).toMatch(/LENGTH FOLLOWS THE TOPIC/);
+    expect(system).toMatch(/never cut a critical insight or step just to stay short/);
+    expect(system).not.toMatch(/250 to 300|300 words|exactly 3 paragraphs|85 to 100/);
+  });
+
+  it('still asks again when the essay is too thin, or a paragraph is a wall of text', async () => {
+    const thin = { ...draft(), essay: { title: 'T', paragraphs: ['Firms now plan. curb costs and raise output and assess risk. narrow the gap and rely on data and shift demand. boost hiring and weigh evidence and set targets.'] } };
+    let sent = gemini(thin, draft());
+    await generate();
+    expect(sent).toHaveLength(2);
+    expect(sent[1].contents[0].parts[0].text).toMatch(/too thin to cover the topic/);
+    sent = gemini(sized(2, 100), draft());
+    await generate();
+    expect(sent[1].contents[0].parts[0].text).toMatch(/Split any paragraph over 120 words/);
+  });
+});
+
+describe('/api/generate in creative mode (Custom Prompt Studio)', () => {
+  const studio = (body) => post('/api/generate', { mode: 'creative', ...body }, { GEMINI_API_KEY: 'k' });
+
+  it('teaches what the learner asked for, with their angle and track, and attaches the lesson', async () => {
     const sent = gemini(draft());
-    const out = await post('/api/generate', { mode: 'creative', topic: 'Energy & Cities' }, { GEMINI_API_KEY: 'k' });
+    const out = await studio({ user_prompt: 'How to answer a stakeholder conflict question using STAR', steering_angle: 'Compare rookie vs. senior mindset', preset_category: 'office_excel' });
     expect(out.status).toBe(200);
     const system = sent[0].systemInstruction.parts[0].text;
-    expect(system).toMatch(/The Economist/);
-    expect(system).toMatch(/Never invent a study, a quote/);
+    expect(system).toMatch(/mental model, a step-by-step workflow, or an interview approach/);
+    expect(system).toMatch(/Never present an invented number as a fact/);
     expect(system).toMatch(/core_writing_verbs/);
-    expect(system).not.toMatch(/Paraphrase; do not copy sentences from the source/);
-    expect(sent[0].contents[0].parts[0].text).toMatch(/^TOPIC: Energy & Cities\nANGLE/);
+    expect(system).toMatch(/LENGTH FOLLOWS THE TOPIC/);
+    expect(system).not.toMatch(/250 to 300|exactly 3 paragraphs/);
+    const user = sent[0].contents[0].parts[0].text;
+    expect(user).toMatch(/^REQUEST: How to answer a stakeholder conflict question using STAR\nSTEERING ANGLE: Compare rookie vs\. senior mindset\nCATEGORY: Office & Excel Mindset/);
     expect(out.body.essay.sentence_builders).toHaveLength(3);
     expect(out.body.essay.writing_studio.source_facts).toHaveLength(2);
   });
 
-  it('needs no topic', async () => {
-    const sent = gemini(draft());
-    const out = await post('/api/generate', { mode: 'creative' }, { GEMINI_API_KEY: 'k' });
-    expect(out.status).toBe(200);
-    expect(sent[0].contents[0].parts[0].text).toMatch(/TOPIC: your choice/);
+  it('gives interview requests a Situation -> Tension/Problem -> Action -> Result lesson, others the Actor -> Action -> Impact one', async () => {
+    let sent = gemini(draft());
+    await studio({ preset_category: 'ba_interview' });
+    expect(sent.lessonSent[0].systemInstruction.parts[0].text).toMatch(/Situation -> Tension\/Problem -> Action -> Result/);
+    sent = gemini(draft());
+    await studio({ user_prompt: 'Tell me about a time you disagreed. Behavioral question tips' });
+    expect(sent.lessonSent[0].systemInstruction.parts[0].text).toMatch(/Situation -> Tension\/Problem -> Action -> Result/);
+    sent = gemini(draft());
+    await studio({ user_prompt: 'Why ports are automating', preset_category: 'coding' });
+    expect(sent.lessonSent[0].systemInstruction.parts[0].text).not.toMatch(/Tension\/Problem/);
+    expect(sent.lessonSent[0].systemInstruction.parts[0].text).toMatch(/Actor -> Action -> Impact/);
+  });
+
+  it('needs no request: a random deep-dive picks a framework, and the old topic field still works', async () => {
+    let sent = gemini(draft());
+    expect((await studio({ preset_category: 'random' })).status).toBe(200);
+    expect(sent[0].contents[0].parts[0].text).toMatch(/^REQUEST: Your choice: a surprising, practical framework or case study/);
+    sent = gemini(draft());
+    await studio({ topic: 'Energy & Cities', preset_category: 'not-a-track' });
+    expect(sent[0].contents[0].parts[0].text).toMatch(/^REQUEST: Energy & Cities\nSEED/);
   });
 });

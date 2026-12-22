@@ -90,9 +90,9 @@ export async function reviewWriting(draft: string, essay: Essay): Promise<Writin
   return feedback;
 }
 
-/** "AI Creativity": an original article and its lesson, on the given topic or one the model picks. */
-export async function generateOriginalEssay(topic: string): Promise<Essay> {
-  const { essay } = await post<{ essay: unknown }>('/api/generate', { mode: 'creative', topic });
+/** Custom Prompt Studio: an essay and lesson that teach what the learner asked for, as deep as it needs. */
+export async function generateOriginalEssay(req: { prompt: string; angle: string; preset: string }): Promise<Essay> {
+  const { essay } = await post<{ essay: unknown }>('/api/generate', { mode: 'creative', user_prompt: req.prompt, steering_angle: req.angle, preset_category: req.preset });
   return normalizeEssay(essay);
 }
 
