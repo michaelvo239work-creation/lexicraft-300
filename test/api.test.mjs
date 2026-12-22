@@ -320,6 +320,7 @@ describe('/api/generate in creative mode (Custom Prompt Studio)', () => {
     expect(system).toMatch(/mental model, a step-by-step workflow, or an interview approach/);
     expect(system).toMatch(/Never present an invented number as a fact/);
     expect(system).toMatch(/core_writing_verbs/);
+    expect(system).toMatch(/the method in 3 to 5 steps/);
     expect(system).toMatch(/LENGTH FOLLOWS THE TOPIC/);
     expect(system).not.toMatch(/250 to 300|exactly 3 paragraphs/);
     const user = sent[0].contents[0].parts[0].text;
