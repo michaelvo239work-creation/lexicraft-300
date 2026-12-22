@@ -4,7 +4,7 @@ import { callGeminiResilient, parseJson } from './gemini.mjs';
 import { cleanBuilders, cleanStudio, fromVocabFormat, isVocabFormat, plain } from '../shared/essaySchema.mjs';
 
 /** Length is decided by the topic, not by a quota. Shared by every way of making an essay. */
-const LENGTH_RULE = `LENGTH FOLLOWS THE TOPIC: roughly 250 to 650 words, as many as the material needs, in short paragraphs of 2 to 4 sentences each (a paragraph rarely passes 110 words). Prioritize complete coverage, critical thinking, concrete trade-offs and practical depth over hitting a fixed word count. Keep every sentence tight, active and free of filler. Never pad to reach a number, and never cut a critical insight or step just to stay short.`;
+const LENGTH_RULE = `LENGTH FOLLOWS THE TOPIC: roughly 250 to 650 words, as many as the material needs. A narrow point takes about 300 words; a workflow, a framework or an interview answer that needs steps, a weak and a strong version, and trade-offs takes 450 to 650. Use readable paragraphs of 3 or 4 sentences (about 50 to 100 words each), one idea per paragraph, never one-line paragraphs. Prioritize complete coverage, critical thinking, concrete trade-offs and practical depth over hitting a fixed word count. Keep every sentence tight, active and free of filler. Never pad to reach a number, and never cut a critical insight or step just to stay short.`;
 
 const SYSTEM_PROMPT = `Role: You are an expert American writing coach and applied linguist. Your learner is Vietnamese and wants sharp, clear analytical English (CEFR C1 / IELTS 7.5) plus useful vocabulary to reuse in their own writing.
 
@@ -207,20 +207,22 @@ function exactHighlights(essay) {
 const BANNED =
   /\b(unprecedented|robust(?:ly|ness)?|steadfast|visionary|delv(?:e|es|ed|ing)|tapestry|paramount|it is worth noting|in order to|due to the fact that)\b/gi;
 
-const MIN_WORDS = 200;
 const MAX_WORDS = 750;
+/** Fewest words that can still cover the topic: a request to teach something needs room for steps and trade-offs. */
+const MIN_WORDS = { source: 220, creative: 330 };
 
 /** What the draft gets wrong, as instructions for the next attempt. Empty when it passes. */
-export function reviewDraft(essay) {
+export function reviewDraft(essay, kind = 'source') {
   const problems = [];
   const words = essay.paragraphs.reduce((n, p) => n + wordCount(p.text), 0);
-  if (words < MIN_WORDS) {
+  if (words < MIN_WORDS[kind]) {
     problems.push(
       `It has only ${words} words, which is too thin to cover the topic. Add the missing step, reason, trade-off or concrete example, each in a plain sentence of its own. Do not pad and do not invent figures.`,
     );
   }
   if (words > MAX_WORDS) problems.push(`It has ${words} words. Tighten it to about 650 by cutting filler and repetition, keeping every step and trade-off.`);
-  if (essay.paragraphs.length < 2) problems.push('Split it into short paragraphs of 2 to 4 sentences.');
+  const fragments = essay.paragraphs.filter((p) => wordCount(p.text) < 30).length;
+  if (fragments > 1) problems.push('Several paragraphs are one or two lines long. Merge them into paragraphs of 3 or 4 sentences, one idea each.');
   const dense = essay.paragraphs.filter((p) => wordCount(p.text) > 150).length;
   if (dense) problems.push('Split any paragraph over 120 words into shorter paragraphs of 2 to 4 sentences.');
   const banned = [...new Set(essay.paragraphs.map((p) => p.text).join(' ').match(BANNED) ?? [])];
@@ -294,7 +296,7 @@ export async function generateEssay({ apiKey, models, text, creative = null }) {
       note = 'Your previous reply was not valid JSON. Return ONLY the JSON object, exactly as specified.';
       continue;
     }
-    const problems = reviewDraft(essay);
+    const problems = reviewDraft(essay, creative ? 'creative' : 'source');
     if (problems.length === 0) {
       await addLesson({ apiKey, models, essay, interview });
       return essay;
