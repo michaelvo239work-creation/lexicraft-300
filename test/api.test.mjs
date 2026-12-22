@@ -305,7 +305,7 @@ describe('essay length', () => {
     const scraps = { ...sized(5, 35), essay: { title: 'T', paragraphs: [...sized(5, 35).essay.paragraphs, 'Short one.', 'Another short one.'] } };
     sent = gemini(scraps, sized(5, 35));
     await generate();
-    expect(sent[1].contents[0].parts[0].text).toMatch(/Merge them into paragraphs of 3 or 4 sentences/);
+    expect(sent[1].contents[0].parts[0].text).toMatch(/Merge related ones and develop each into a paragraph of 3 to 5 sentences/);
   });
 });
 

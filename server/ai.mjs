@@ -4,7 +4,7 @@ import { callGeminiResilient, parseJson } from './gemini.mjs';
 import { cleanBuilders, cleanStudio, fromVocabFormat, isVocabFormat, plain } from '../shared/essaySchema.mjs';
 
 /** Length is decided by the topic, not by a quota. Shared by every way of making an essay. */
-const LENGTH_RULE = `LENGTH FOLLOWS THE TOPIC: roughly 250 to 650 words, as many as the material needs. A narrow point takes about 300 words; a workflow, a framework or an interview answer that needs steps, a weak and a strong version, and trade-offs takes 450 to 650. Use readable paragraphs of 3 or 4 sentences (about 50 to 100 words each), one idea per paragraph, never one-line paragraphs. Prioritize complete coverage, critical thinking, concrete trade-offs and practical depth over hitting a fixed word count. Keep every sentence tight, active and free of filler. Never pad to reach a number, and never cut a critical insight or step just to stay short.`;
+const LENGTH_RULE = `LENGTH FOLLOWS THE TOPIC: use as many paragraphs as the material needs, usually 5 to 9, so the essay runs roughly 250 to 650 words. A narrow point needs about 5 paragraphs; a workflow, framework or interview answer with steps, a weak and a strong version, and trade-offs needs 7 to 9. EVERY paragraph is 55 to 90 words: 3 to 5 sentences, one idea, never a one- or two-line fragment and never a wall of text over 110 words. Prioritize complete coverage, critical thinking, concrete trade-offs and practical depth over hitting a fixed word count. Keep every sentence tight, active and free of filler. Never pad to reach a number, and never cut a critical insight or step just to stay short.`;
 
 const SYSTEM_PROMPT = `Role: You are an expert American writing coach and applied linguist. Your learner is Vietnamese and wants sharp, clear analytical English (CEFR C1 / IELTS 7.5) plus useful vocabulary to reuse in their own writing.
 
@@ -28,7 +28,7 @@ FACTS
 Keep 3 to 4 concrete numbers, names or real examples from the input, copied exactly. Never invent a figure. If the input is only a topic or has no numbers, argue with concrete examples and use no made-up statistics.
 
 STRUCTURE AND AMERICAN PUNCTUATION
-- Open each paragraph with a direct topic sentence under 15 words. Keep paragraphs short (2 to 4 sentences) so the learner can read and type them easily.
+- Open each paragraph with a direct topic sentence under 15 words. Keep paragraphs readable (3 to 5 sentences) so the learner can read and type them easily.
 - Vary rhythm: mix sentences of 18 to 25 words with short ones of 8 to 12 words.
 - No comma splices. Use em dashes (—, no spaces around them) and semicolons correctly and sparingly. Attach every introductory participle phrase to the right subject.
 - Straight quotes only. No bullet points, markdown, ellipses or line breaks inside a paragraph. The learner types this text by hand.
@@ -222,10 +222,10 @@ export function reviewDraft(essay, kind = 'source') {
     );
   }
   if (words > MAX_WORDS) problems.push(`It has ${words} words. Tighten it to about 650 by cutting filler and repetition, keeping every step and trade-off.`);
-  const fragments = essay.paragraphs.filter((p) => wordCount(p.text) < 30).length;
-  if (fragments > 1) problems.push('Several paragraphs are one or two lines long. Merge them into paragraphs of 3 or 4 sentences, one idea each.');
+  const fragments = essay.paragraphs.filter((p) => wordCount(p.text) < 40).length;
+  if (fragments > 1) problems.push('Several paragraphs are one or two lines long. Merge related ones and develop each into a paragraph of 3 to 5 sentences (55 to 90 words), one idea each.');
   const dense = essay.paragraphs.filter((p) => wordCount(p.text) > 150).length;
-  if (dense) problems.push('Split any paragraph over 120 words into shorter paragraphs of 2 to 4 sentences.');
+  if (dense) problems.push('Split any paragraph over 120 words into shorter paragraphs of 3 to 5 sentences.');
   const banned = [...new Set(essay.paragraphs.map((p) => p.text).join(' ').match(BANNED) ?? [])];
   if (banned.length) problems.push(`Remove these banned words or phrases and use plain English: ${banned.join(', ')}.`);
   const longOpeners = essay.paragraphs.filter((p) => wordCount(p.text.split(/(?<=[.!?])\s+/)[0]) > 18).length;
@@ -243,7 +243,7 @@ async function addLesson({ apiKey, models, essay, interview = false }) {
   const text = essay.paragraphs.map((p) => p.text).join('\n\n');
   const terms = essay.paragraphs.flatMap((p) => p.highlights.map((h) => h.lemma || h.phrase));
   let note = '';
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
     try {
       const userText = `ESSAY:\n"""\n${text}\n"""\n\nVOCABULARY BANK LEMMAS: ${terms.join(', ')}` + (note ? `\n\nNOTE: ${note}` : '');
       const raw = parseJson(await callGeminiResilient({ apiKey, system, schema: LESSON_SCHEMA, userText, temperature: 0.5 }, models));
